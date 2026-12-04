@@ -32,6 +32,13 @@
   DB-Antwortzeit, aktive Mandanten/Stripe-Status, `system_ereignisse` 24 h inkl. Smoke-Test, `morgenberichte`-Cron heute vs. gestern,
   offene `stripe_zahlungen_log`; Smoke-Test läuft in software:112 nur manuell unter Admin → System) mit Gesamtampel; links darunter Block „Support-Tickets“
   (Jira: Kennzahlen, max. 6 offene Tickets nach SLA-Dringlichkeit mit CRM-Kunde) und eigene Support-Ampel im Kopf. Trial-API: /api/public/trial (Website-Formular → Firma/Kontakt/Demo-User/Mails).
+- Trialzugänge – Ablauf und Nachfassen (seit 04.12.2026, Migration `trial_nachfassen`): `demo_zugaenge.trial` kennzeichnet Selbstregistrierungen
+  über hohenstein-partner.at. Der Cron /api/cron/demo-zugaenge (täglich 05:30 UTC, „heute“ = Kalendertag in Wien über `src/lib/datum/wien.ts`)
+  sperrt abgelaufene Zugänge; bei Trialzugängen bekommt der Account Manager (fix Paul, `src/lib/public/trialNachfassen.ts`, Env
+  `TRIAL_ACCOUNT_MANAGER_EMAIL`/`_NAME`) eine CRM-Aufgabe „Testzugang abgelaufen – nachfassen“ samt Glocke und E-Mail, und der Interessent
+  `TRIAL_ERINNERUNG_TAGE` (Standard 3) Tage vor Ablauf eine Erinnerungsmail (`sendeTrialErinnerungMail`, Reply-To = Account Manager; einmal je
+  Laufzeit über `erinnerung_gesendet_am`, Verlängern setzt zurück). Trialanfragen setzen `firmen.account_manager` auf Paul, wenn noch leer.
+  Kalendertage nie über `new Date().toISOString().slice(0, 10)` – `heuteWien()`/`plusTage()` verwenden.
 - Benachrichtigungen (Migration 022, `src/lib/benachrichtigungen/server.ts`): Ereignisse „Aufgabe zugewiesen", „Aufgabe für alle"
   (`aufgaben.fuer_alle`, Verantwortlich „– Alle –") und „@Erwähnung" (Vorname oder voller Name der Team-Mitglieder in Aufgaben-
   Beschreibung und Termin-Beschreibung, nur neue Erwähnungen beim Bearbeiten) werden über Kanäle zugestellt: App (Tabelle

@@ -3,6 +3,7 @@
 // ── Vorführ-Zugänge des Teams: Liste, Anlegen-Dialog, Zugangsdaten, Reset ─────
 // Nur fürs Management-Team – es werden keine Zugänge an Interessenten vergeben.
 
+import { heuteWien, plusTage as plusTageAb, tageZwischen } from '@/lib/datum/wien'
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -29,8 +30,7 @@ const STATUS: Record<ZugangRow['status'], { label: string; cls: string }> = {
 }
 
 function plusTage(tage: number) {
-  const d = new Date(); d.setDate(d.getDate() + tage)
-  return d.toISOString().slice(0, 10)
+  return plusTageAb(heuteWien(), tage)
 }
 
 function CopyButton({ text, label = 'Kopieren' }: { text: string; label?: string }) {
@@ -187,7 +187,7 @@ export function Liste({ zugaenge, darfSchreiben, appUrl }: { zugaenge: ZugangRow
   const [pending, start] = useTransition()
   const [fehler, setFehler] = useState<string | null>(null)
   const [daten, setDaten] = useState<{ name: string; email: string; passwort: string } | null>(null)
-  const heute = useMemo(() => new Date().toISOString().slice(0, 10), [])
+  const heute = useMemo(() => heuteWien(), [])
 
   const run = (fn: () => Promise<{ ok: boolean; fehler?: string }>) => {
     setFehler(null)
@@ -217,7 +217,7 @@ export function Liste({ zugaenge, darfSchreiben, appUrl }: { zugaenge: ZugangRow
           {zugaenge.map(z => {
             const st = STATUS[z.status]
             const tage = z.gueltig_bis === null ? null
-              : Math.round((new Date(z.gueltig_bis + 'T00:00:00').getTime() - new Date(heute + 'T00:00:00').getTime()) / 86400000)
+              : tageZwischen(heute, z.gueltig_bis)
             return (
               <tr key={z.id} className="hover:bg-hs-bg/60">
                 <td className="px-5 sm:px-6 py-2.5">

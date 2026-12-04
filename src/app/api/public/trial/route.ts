@@ -4,6 +4,8 @@ import { s112DemoUserAnlegen, s112HatEchtesKonto, demoPasswort, s112Konfiguriert
 import { sendeTrialZugangMail, sendeInterneTrialBenachrichtigung, transaktionalKonfiguriert } from '@/lib/email/transaktional'
 import { findeBestehendeFirma, accountManagerName } from '@/lib/public/firmaMatch'
 import { zuVieleAnfragen } from '@/lib/public/anfrageLimit'
+import { heuteWien, plusTage } from '@/lib/datum/wien'
+import { trialAccountManager } from '@/lib/public/trialNachfassen'
 import { bereinige, bereinigeText, bereinigeTelefon, istGueltigeEmail, enthaeltLinkOderMarkup, bereinigeIp } from '@/lib/public/eingabe'
 
 export const dynamic = 'force-dynamic'
@@ -117,6 +119,10 @@ export async function POST(req: NextRequest) {
     // Die Suite enthält bereits ~5.000 Weingüter aus ÖWM-Daten – eine Trialanfrage
     // soll dort andocken statt eine Dublette anzulegen. Details: src/lib/public/firmaMatch.ts
     const notizZeile = `Trialanfrage über hohenstein-partner.at am ${new Date().toLocaleDateString('de-AT')}${nachricht ? `: ${nachricht}` : ''}`
+    // Account Manager für Trialanfragen ist fix (Standard: Paul) – eine bestehende Zuordnung bleibt unverändert.
+    // Schlägt das Nachschlagen fehl, bleibt das Feld leer (der Ablauf-Cron trägt es nach).
+    let trialAm: string | null = null
+    try { trialAm = (await trialAccountManager(admin, TENANT_ID))?.id ?? null } catch { /* siehe oben */ }
     const treffer = await findeBestehendeFirma(admin, TENANT_ID, email, firmaName)
     let firmaId: string
     let bestandshinweis: string
@@ -125,15 +131,17 @@ export async function POST(req: NextRequest) {
       const update: R = { notizen: [treffer.notizen, notizZeile].filter(Boolean).join('\n') }
       if (!treffer.telefon && telefon) update.telefon = telefon
       if (!treffer.quelle) update.quelle = 'Website-Trialanfrage'  // ursprüngliche Quelle (z.B. ÖWM) nicht überschreiben
+      if (!treffer.account_manager && trialAm) update.account_manager = trialAm
       const { data: firmaAktualisiert, error: firmaUpdateFehler } = await (admin.from('firmen') as any).update(update).eq('id', firmaId).select('id')
       if (firmaUpdateFehler) throw new Error('Firma-Update fehlgeschlagen: ' + firmaUpdateFehler.message)
       if (!firmaAktualisiert || (firmaAktualisiert as R[]).length === 0) throw new Error('Firma-Update: keine Zeile aktualisiert (RLS?)')
-      const amName = await accountManagerName(admin, treffer.account_manager)
-      bestandshinweis = `Bereits im CRM als „${treffer.name}"${treffer.ist_kunde ? ' (Kunde)' : ''}${amName ? `, Account Manager: ${amName}` : treffer.account_manager ? '' : ', kein Account Manager zugeordnet'}.`
+      const amId = treffer.account_manager ?? trialAm
+      const amName = await accountManagerName(admin, amId)
+      bestandshinweis = `Bereits im CRM als „${treffer.name}"${treffer.ist_kunde ? ' (Kunde)' : ''}${amName ? `, Account Manager: ${amName}` : amId ? '' : ', kein Account Manager zugeordnet'}.`
     } else {
       const { data: neu, error } = await (admin.from('firmen') as any).insert({
         tenant_id: TENANT_ID, name: firmaName, segment: 'weinbau', email, telefon,
-        is_lead: true, ist_kunde: false, quelle: 'Website-Trialanfrage', notizen: notizZeile,
+        is_lead: true, ist_kunde: false, quelle: 'Website-Trialanfrage', notizen: notizZeile, account_manager: trialAm,
       }).select('id').single()
       if (error) throw new Error('Firma anlegen fehlgeschlagen: ' + error.message)
       firmaId = (neu as R).id
@@ -159,12 +167,15 @@ export async function POST(req: NextRequest) {
     const passwort = demoPasswort()
     const { userId: s112UserId } = await s112DemoUserAnlegen({ email, name, passwort, rolle: TRIAL_ROLLE })
 
-    const gueltigBis = new Date(Date.now() + TRIAL_DAUER_TAGE * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    // Kalendertage in Wiener Zeit (Vercel läuft in UTC – um Mitternacht sonst ein Tag daneben)
+    const gueltigBis = plusTage(heuteWien(), TRIAL_DAUER_TAGE)
     const { data: bestZugang } = await (admin.from('demo_zugaenge') as any)
       .select('id').eq('tenant_id', TENANT_ID).eq('email', email).limit(1).maybeSingle()
     const zugangWerte = {
       tenant_id: TENANT_ID, name, email, firma_id: firmaId, s112_user_id: s112UserId, s112_rolle: TRIAL_ROLLE,
       gueltig_bis: gueltigBis, status: 'aktiv', notizen: 'Selbstregistrierung über hohenstein-partner.at (Trialzugang)',
+      // Nachfassen (Cron demo-zugaenge): Erinnerung vor Ablauf, Aufgabe für den Account Manager bei Ablauf
+      trial: true, erinnerung_gesendet_am: null,
     }
     let zugangId: string
     if ((bestZugang as R | null)?.id) {

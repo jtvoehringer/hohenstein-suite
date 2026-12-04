@@ -106,7 +106,8 @@ export async function zugangVerlaengernAction(id: string, gueltigBis: string | n
     const z = await ladeZugang(supabase, tenantId, id)
     if (z.s112_user_id && z.status !== 'aktiv') await s112DemoUserAktiv(z.s112_user_id, true)
     const { error } = await (supabase.from('demo_zugaenge') as any)
-      .update({ gueltig_bis: gueltigBis, status: 'aktiv' }).eq('id', id).eq('tenant_id', tenantId)
+      // neue Laufzeit → Erinnerungsmail vor Ablauf wird wieder verschickt (nur Trialzugänge, Cron demo-zugaenge)
+      .update({ gueltig_bis: gueltigBis, status: 'aktiv', erinnerung_gesendet_am: null }).eq('id', id).eq('tenant_id', tenantId)
     if (error) throw new Error(error.message)
     neuSetzen()
     return { ok: true }

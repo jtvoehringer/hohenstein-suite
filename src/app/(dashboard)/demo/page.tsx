@@ -1,3 +1,4 @@
+import { heuteWien } from '@/lib/datum/wien'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { ExternalLink, Grape, Warehouse, Users, ReceiptText, ListChecks, FlaskConical, Wine } from 'lucide-react'
@@ -53,7 +54,7 @@ export default async function DemoPage() {
   ])
   const rows = (zugaengeRaw ?? []) as R[]
   const anmeldungen = await s112LetzteAnmeldungen(rows.map(r => r.s112_user_id).filter(Boolean))
-  const heute = new Date().toISOString().slice(0, 10)
+  const heute = heuteWien()
   const zugaenge: ZugangRow[] = rows.map(r => ({
     id: r.id, name: r.name, email: r.email, rolle: r.s112_rolle, gueltig_bis: r.gueltig_bis,
     status: r.status === 'aktiv' && r.gueltig_bis && r.gueltig_bis < heute ? 'abgelaufen' : r.status,

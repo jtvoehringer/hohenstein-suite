@@ -18,13 +18,13 @@ function absender(): SmtpZugang {
   }
 }
 
-async function sende(an: string, betreff: string, text: string, html: string): Promise<void> {
+async function sende(an: string, betreff: string, text: string, html: string, antwortAn?: string | null): Promise<void> {
   if (!transaktionalKonfiguriert()) throw new Error('Transaktionaler Mailversand nicht konfiguriert (BREVO_SMTP_* / BREVO_SENDER_EMAIL fehlen).')
   const senderMail = process.env.BREVO_SENDER_EMAIL!
   const senderName = process.env.BREVO_SENDER_NAME ?? 'Hohenstein Consulting'
   const t = smtpTransport(absender())
   try {
-    await t.sendMail({ from: absenderAdresse(senderName, senderMail), to: an, subject: betreff, text, html })
+    await t.sendMail({ from: absenderAdresse(senderName, senderMail), to: an, subject: betreff, text, html, ...(antwortAn ? { replyTo: antwortAn } : {}) })
   } finally { t.close() }
 }
 
@@ -55,6 +55,28 @@ export async function sendeTrialZugangMail(input: {
     + `<p>Fragen oder Interesse an einem persönlichen Gespräch? Einfach auf diese Mail antworten.</p>`
     + `<p>Beste Grüße<br>Hohenstein Consulting OG</p>`
   await sende(input.an, 'Ihr Testzugang zu software:112 ist bereit', text, html)
+}
+
+/** Erinnerung an den Interessenten kurz vor Ablauf des Trialzugangs (Antworten gehen an den Account Manager). */
+export async function sendeTrialErinnerungMail(input: {
+  an: string; name: string; appUrl: string; gueltigBis: string; resttage: number
+  ansprechpartnerName: string; ansprechpartnerEmail: string
+}): Promise<void> {
+  const [j, m, t] = input.gueltigBis.split('-')
+  const gueltig = `${t}.${m}.${j}`
+  const rest = input.resttage <= 0 ? 'läuft heute ab' : input.resttage === 1 ? 'läuft morgen ab' : `läuft in ${input.resttage} Tagen ab`
+  const text = `Hallo ${input.name},\n\nIhr Testzugang zu software:112 ${rest} – er ist noch bis einschließlich ${gueltig} gültig und wird danach automatisch gesperrt.\n\n`
+    + `Anmeldung: ${input.appUrl}\n\n`
+    + `Möchten Sie software:112 länger testen, haben Sie Fragen oder wünschen Sie eine persönliche Vorführung für Ihren Betrieb? `
+    + `Antworten Sie einfach auf diese Mail – ${input.ansprechpartnerName} meldet sich bei Ihnen (${input.ansprechpartnerEmail}).\n\n`
+    + `Beste Grüße\n${input.ansprechpartnerName}\nHohenstein Consulting OG`
+  const html = `<p>Hallo ${esc(input.name)},</p>`
+    + `<p>Ihr Testzugang zu <strong>software:112</strong> ${rest} – er ist noch bis einschließlich <strong>${gueltig}</strong> gültig und wird danach automatisch gesperrt.</p>`
+    + `<p>Anmeldung: <a href="${esc(input.appUrl)}">${esc(input.appUrl)}</a></p>`
+    + `<p>Möchten Sie software:112 länger testen, haben Sie Fragen oder wünschen Sie eine persönliche Vorführung für Ihren Betrieb? `
+    + `Antworten Sie einfach auf diese Mail – ${esc(input.ansprechpartnerName)} meldet sich bei Ihnen (<a href="mailto:${esc(input.ansprechpartnerEmail)}">${esc(input.ansprechpartnerEmail)}</a>).</p>`
+    + `<p>Beste Grüße<br>${esc(input.ansprechpartnerName)}<br>Hohenstein Consulting OG</p>`
+  await sende(input.an, `Ihr software:112-Testzugang läuft am ${gueltig} ab`, text, html, input.ansprechpartnerEmail)
 }
 
 /** Interne Benachrichtigung ans Team bei jeder neuen Trialanfrage über die Website. */
