@@ -22,7 +22,8 @@ export const maxDuration = 60
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>
 
-const MODEL = process.env.BELEG_MODEL || 'claude-sonnet-4-5-20250929'
+// Claude Sonnet 5.5 (Sonnet 4.5 wurde am 30.11.2026 abgeschaltet); per BELEG_MODEL überschreibbar.
+const MODEL = process.env.BELEG_MODEL || 'claude-sonnet-5-5'
 const MAX_BYTES = 15 * 1024 * 1024
 const ERLAUBTE_TYPEN: Record<string, true> = {
   'application/pdf': true, 'image/jpeg': true, 'image/png': true, 'image/webp': true,
@@ -104,24 +105,32 @@ export async function POST(req: NextRequest) {
         : { type: 'image', source: { type: 'base64', media_type: mimeType as 'image/jpeg' | 'image/png' | 'image/webp', data: bytes.toString('base64') } }
 
       const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
-      const msg = await client.messages.create({
-        model: MODEL,
-        max_tokens: 1024,
-        system:
-          'Du liest österreichische Geschäftsbelege (Kassenbons, Eingangs-/Ausgangsrechnungen, Honorarnoten, ' +
-          'Reisebelege) für ein Beratungs- und Softwarevertriebs-Unternehmen aus und extrahierst die Buchungsdaten ' +
-          'für dessen Einnahmen-Ausgaben-Rechnung (§ 4 Abs. 3 EStG). Verfügbare Buchungskategorien (id, name, typ):\n' +
-          JSON.stringify(katListe) +
-          '\nAntworte ausschließlich über das Tool beleg_erfassen.',
-        tools: [BELEG_TOOL],
-        tool_choice: { type: 'tool', name: 'beleg_erfassen' },
-        messages: [{
-          role: 'user',
-          content: [contentBlock, { type: 'text', text: 'Bitte lies diesen Beleg aus und trage die Daten über das Tool ein.' }],
-        }],
-      })
-
-      const toolUse = msg.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use')
+      // Claude Sonnet 5.5 lehnt ein erzwungenes tool_choice ('tool'/'any') mit 400 ab – daher
+      // 'auto': der Systemprompt verlangt das Tool, und fehlt der Aufruf, wird einmal wiederholt.
+      let toolUse: Anthropic.ToolUseBlock | undefined
+      for (let versuch = 0; versuch < 2 && !toolUse; versuch++) {
+        const msg = await client.messages.create({
+          model: MODEL,
+          // Sonnet 5.5 denkt standardmäßig mit; Thinking zählt gegen max_tokens (vorher 1024 ohne
+          // Thinking). 'low' reicht für die Extraktion und hält die Antwortzeit kurz.
+          max_tokens: 4096,
+          output_config: { effort: 'low' },
+          system:
+            'Du liest österreichische Geschäftsbelege (Kassenbons, Eingangs-/Ausgangsrechnungen, Honorarnoten, ' +
+            'Reisebelege) für ein Beratungs- und Softwarevertriebs-Unternehmen aus und extrahierst die Buchungsdaten ' +
+            'für dessen Einnahmen-Ausgaben-Rechnung (§ 4 Abs. 3 EStG). Verfügbare Buchungskategorien (id, name, typ):\n' +
+            JSON.stringify(katListe) +
+            '\nAntworte ausschließlich über das Tool beleg_erfassen.',
+          tools: [BELEG_TOOL],
+          tool_choice: { type: 'auto', disable_parallel_tool_use: true },
+          messages: [{
+            role: 'user',
+            content: [contentBlock, { type: 'text', text: 'Bitte lies diesen Beleg aus und trage die Daten über das Tool ein.' }],
+          }],
+        })
+        if (msg.stop_reason === 'refusal') throw new Error('Die KI hat die Erkennung dieses Belegs abgelehnt')
+        toolUse = msg.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use')
+      }
       if (!toolUse) throw new Error('Keine strukturierte Antwort von der Erkennung erhalten')
       const input = toolUse.input as R
 
