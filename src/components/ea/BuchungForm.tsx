@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { AlertTriangle, Lock } from 'lucide-react'
 import { fmtEuroMitZeichen, heuteIso } from '@/lib/format'
 import KundenSuche from '@/components/crm/KundenSuche'
+import BuchungBelege, { ladeBelegeHoch, type BuchungBelegInfo } from '@/components/ea/BuchungBelege'
 import {
   UST_SAETZE, bruttoZuNetto, nettoZuBrutto, ustBetrag, parseBetrag,
   type BuchungInput, type BuchungModus, type KategorieOption, type KontoOption, type FirmaOption,
@@ -36,11 +37,17 @@ type Props = {
   hinweis?: string | null
   /** Neue Buchung: bei einer Ausgabe in Kontenklasse 0 (Anlagevermögen) nach dem Speichern zum Anlagenverzeichnis weiterleiten */
   anlageWeiterleitung?: boolean
+  /** Feld „Beleg (PDF)“ anzeigen: bei neuer Buchung werden Dateien nach dem Speichern angehängt */
+  belegAnhang?: boolean
+  /** Bestehende Buchung: ID für den sofortigen Upload + bereits verknüpfte Belege */
+  transaktionId?: string
+  belege?: BuchungBelegInfo[]
 }
 
 export default function BuchungForm({
   modus, ustStandard, kategorien, konten, firmen, initial, gesperrt = false,
   submitLabel = 'Buchung speichern', abbrechenHref = '/buchhaltung', onSubmit, erfolgHref = '/buchhaltung?id={id}', hinweis, anlageWeiterleitung = false,
+  belegAnhang = false, transaktionId, belege = [],
 }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -57,6 +64,7 @@ export default function BuchungForm({
   const [firmaId, setFirmaId]         = useState(initial?.firma_id ?? '')
   const [belegnummer, setBelegnummer] = useState(initial?.belegnummer ?? '')
   const [notizen, setNotizen]         = useState(initial?.notizen ?? '')
+  const [belegDateien, setBelegDateien] = useState<File[]>([])
 
   // Betragseingabe als Text (de-AT), Modus brutto/netto
   const initialBetrag = (() => {
@@ -124,6 +132,14 @@ export default function BuchungForm({
       const res = await onSubmit(input)
       if (!res.ok) { setFehler(res.error); return }
       const id = (res as { ok: true; data?: { id: string } }).data?.id
+      // Vorgemerkte Belege an die neue Buchung hängen; bei Fehlern zur Buchung, damit erneut angehängt werden kann
+      if (belegAnhang && !transaktionId && id && belegDateien.length > 0) {
+        const probleme = await ladeBelegeHoch(id, belegDateien)
+        if (probleme.length > 0) {
+          window.alert(`Buchung gespeichert, aber nicht alle Belege konnten angehängt werden:\n${probleme.join('\n')}`)
+          router.push(`/buchhaltung/${id}`); router.refresh(); return
+        }
+      }
       if (anlageWeiterleitung && istAnlagenkauf && id) { router.push(`/buchhaltung/anlagen?buchung=${id}`); router.refresh(); return }
       router.push(id ? erfolgHref.replace('{id}', id) : erfolgHref.replace('?id={id}', '').replace('{id}', ''))
       router.refresh()
@@ -266,6 +282,16 @@ export default function BuchungForm({
           <KundenSuche items={firmen.map(f => ({ id: f.id, label: f.name, zusatz: f.kontakte }))} value={firmaId} onChange={setFirmaId} placeholder="Firma oder Kontakt suchen …" disabled={pending} />
         </div>
       </div>
+
+      {belegAnhang && (
+        <BuchungBelege
+          transaktionId={transaktionId}
+          vorhanden={belege}
+          vorgemerkt={belegDateien}
+          onVorgemerkt={setBelegDateien}
+          disabled={pending}
+        />
+      )}
 
       <div>
         <label className="form-label">Notizen</label>

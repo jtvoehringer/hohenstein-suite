@@ -45,6 +45,7 @@ export default async function BuchungNeuPage({ searchParams }: { searchParams: P
         initial={{ typ: sp.typ === 'einnahme' ? 'einnahme' : 'ausgabe' }}
         onSubmit={speichern}
         anlageWeiterleitung
+        belegAnhang
       />
     </div>
   )
