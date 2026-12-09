@@ -119,7 +119,7 @@ export default async function BuchhaltungPage({ searchParams }: { searchParams: 
           <p className={`kpi mt-1 ${ergebnis >= 0 ? 'text-hs-ok-fg' : 'text-hs-err-fg'}`}>{fmtEuroMitZeichen(ergebnis)}</p>
           <p className="text-xs text-hs-text-2 mt-0.5">
             Einnahmen − Ausgaben
-            {neutralAnzahl > 0 && <span className="block font-mono tabular-nums" title="Einlagen/Entnahmen – nicht im Ergebnis">ohne Einlagen/Entnahmen {fmtEuroMitZeichen(neutralSaldo)}</span>}
+            {neutralAnzahl > 0 && <span className="block font-mono tabular-nums" title="Erfolgsneutral – nicht im Ergebnis enthalten">Einlagen/Entnahmen {neutralSaldo > 0 ? '+' : ''}{fmtEuroMitZeichen(neutralSaldo)} (neutral)</span>}
           </p>
         </div>
         <div className="card !p-4">
@@ -279,6 +279,18 @@ export default async function BuchhaltungPage({ searchParams }: { searchParams: 
                   <td className="px-4 py-2.5 betrag font-semibold">{fmtEuroMitZeichen(einnahmenBrutto - ausgabenBrutto)}</td>
                   <td />
                 </tr>
+                {neutralAnzahl > 0 && (
+                  <tr className="bg-hs-bg/60 text-[13px]" title="Erfolgsneutral: wirkt nur auf den Kontostand, nicht auf Ergebnis und UVA">
+                    <td colSpan={3} className="px-4 py-2 text-hs-text-2">
+                      davon {neutralAnzahl} Einlage{neutralAnzahl === 1 ? "" : "n"}/Entnahme{neutralAnzahl === 1 ? "" : "n"} · erfolgsneutral, nicht im Saldo
+                    </td>
+                    <td className="hidden md:table-cell" />
+                    <td />
+                    <td className="px-4 py-2 betrag text-hs-text-1">{neutralSaldo > 0 ? '+' : ''}{fmtEuroMitZeichen(neutralSaldo)}</td>
+                    <td className="px-4 py-2 betrag text-hs-text-1">{neutralSaldo > 0 ? '+' : ''}{fmtEuroMitZeichen(neutralSaldo)}</td>
+                    <td />
+                  </tr>
+                )}
               </tfoot>
             )}
           </table>

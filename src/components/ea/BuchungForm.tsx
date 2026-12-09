@@ -263,7 +263,7 @@ export default function BuchungForm({
         </div>
         <div>
           <label className="form-label">Geschäftspartner (Firma)</label>
-          <KundenSuche items={firmen.map(f => ({ id: f.id, label: f.name }))} value={firmaId} onChange={setFirmaId} placeholder="Firma suchen …" disabled={pending} />
+          <KundenSuche items={firmen.map(f => ({ id: f.id, label: f.name, zusatz: f.kontakte }))} value={firmaId} onChange={setFirmaId} placeholder="Firma oder Kontakt suchen …" disabled={pending} />
         </div>
       </div>
 
