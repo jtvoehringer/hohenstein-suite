@@ -110,13 +110,27 @@ export async function ladeKonten(supabase: SB, tenantId: string): Promise<KontoO
   return ((data ?? []) as R[]).map(k => ({ id: k.id as string, name: k.name as string }))
 }
 
-/** Aktive Firmen (Geschäftspartner) für Auswahlfelder */
+/** Aktive Firmen (Geschäftspartner) für Auswahlfelder – inkl. Namen der zugeordneten
+ *  Kontakte, damit man auch über eine Person (z. B. „Jörgen“) die Firma findet. */
 export async function ladeFirmen(supabase: SB, tenantId: string): Promise<FirmaOption[]> {
-  const data = await alleZeilen(() => (supabase.from('firmen') as SB)
-    .select('id, name')
-    .eq('tenant_id', tenantId).eq('aktiv', true)
-    .order('name').order('id'))
-  return (data as R[]).map(f => ({ id: f.id as string, name: f.name as string }))
+  const [data, kontakte] = await Promise.all([
+    alleZeilen(() => (supabase.from('firmen') as SB)
+      .select('id, name')
+      .eq('tenant_id', tenantId).eq('aktiv', true)
+      .order('name').order('id')),
+    alleZeilen(() => (supabase.from('kontakte') as SB)
+      .select('firma_id, vorname, nachname')
+      .eq('tenant_id', tenantId).not('firma_id', 'is', null)
+      .order('id')),
+  ])
+  const jeFirma = new Map<string, string[]>()
+  for (const k of kontakte as R[]) {
+    const name = [k.vorname, k.nachname].filter(Boolean).join(' ').trim()
+    if (!name) continue
+    const liste = jeFirma.get(k.firma_id) ?? []
+    liste.push(name); jeFirma.set(k.firma_id, liste)
+  }
+  return (data as R[]).map(f => ({ id: f.id as string, name: f.name as string, kontakte: jeFirma.get(f.id) }))
 }
 
 /** RPC pruefe_ea_zeitraum_offen – { offen, grund } */

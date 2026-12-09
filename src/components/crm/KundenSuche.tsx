@@ -3,7 +3,25 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 
-export type SucheItem = { id: string; label: string; sub?: string | null }
+export type SucheItem = {
+  id: string
+  label: string
+  sub?: string | null
+  /** zusätzliche Suchbegriffe (z. B. Kontaktnamen einer Firma); ein Treffer darin wird als Hinweis angezeigt */
+  zusatz?: string[]
+}
+
+/** Für die Suche normalisieren: klein, ohne Akzente/Umlautpunkte, Sonderzeichen weg („IC&P“ → „icp“, „Jörgen“ → „jorgen“) */
+function norm(s: string): string {
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim()
+}
+
+/** Alle Suchwörter müssen vorkommen */
+function passt(text: string, woerter: string[]): boolean {
+  const t = norm(text)
+  return woerter.every(w => t.includes(w))
+}
 
 /** Typeahead für Kontakt-/Firmenauswahl. Gibt die gewählte ID über `onChange` zurück (leer = keine Auswahl). */
 export default function KundenSuche({
@@ -22,9 +40,14 @@ export default function KundenSuche({
   const ref = useRef<HTMLDivElement>(null)
   const selected = items.find(i => i.id === value)
   const q = query.trim().toLowerCase()
-  const treffer = (q.length === 0
-    ? items
-    : items.filter(i => `${i.label} ${i.sub ?? ''}`.toLowerCase().includes(q))
+  const woerter = norm(query).split(' ').filter(Boolean)
+  const treffer: (SucheItem & { ueber?: string })[] = (woerter.length === 0
+    ? (q.length === 0 ? items : [])
+    : items.flatMap(i => {
+        if (passt(`${i.label} ${i.sub ?? ''}`, woerter)) return [i]
+        const z = i.zusatz?.find(x => passt(x, woerter))
+        return z ? [{ ...i, ueber: z }] : []
+      })
   ).slice(0, 40)
 
   useEffect(() => {
@@ -60,6 +83,7 @@ export default function KundenSuche({
                   className="px-3 py-2 hover:bg-hs-bg cursor-pointer">
                   <span className="text-sm text-hs-text">{i.label}</span>
                   {i.sub && <span className="text-xs text-hs-text-2 ml-1.5">{i.sub}</span>}
+                  {i.ueber && <span className="text-xs text-hs-text-2 ml-1.5">· Kontakt: {i.ueber}</span>}
                 </li>
               ))}
             </ul>

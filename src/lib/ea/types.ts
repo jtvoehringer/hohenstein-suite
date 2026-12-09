@@ -150,7 +150,8 @@ export type KategorieOption = {
 }
 
 export type KontoOption = { id: string; name: string }
-export type FirmaOption = { id: string; name: string }
+/** Geschäftspartner; `kontakte` = Namen der zugeordneten CRM-Kontakte (für die Suche) */
+export type FirmaOption = { id: string; name: string; kontakte?: string[] }
 
 /** Eingabewerte des Buchungsformulars (Server Action) */
 export type BuchungInput = {
