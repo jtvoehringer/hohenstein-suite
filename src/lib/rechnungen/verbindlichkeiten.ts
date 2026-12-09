@@ -7,6 +7,8 @@ export type EingangsrechnungStatus = 'offen' | 'bezahlt' | 'storniert'
 
 export type EingangsrechnungRow = {
   id: string
+  /** Angehängte Belege (ea_belege.eingangsrechnung_id) */
+  belege?: { id: string; dateiname: string; dateityp: string | null }[]
   firma_id: string | null
   lieferant: string
   rechnungsnummer: string | null

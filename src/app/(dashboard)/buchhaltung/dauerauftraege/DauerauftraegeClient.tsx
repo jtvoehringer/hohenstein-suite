@@ -3,7 +3,8 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Pencil, Plus, Play, Check, X } from 'lucide-react'
+import { Pencil, Plus, Play, Check, X, Paperclip } from 'lucide-react'
+import AnhangFeld, { ladeAnhaengeHoch, type AnhangDatei } from '@/components/ui/AnhangFeld'
 import { fmtDatum, fmtDatumZeit, fmtEuroMitZeichen, heuteIso } from '@/lib/format'
 import {
   UST_SAETZE, INTERVALLE, intervallLabel, typLabel, typPillKlasse, betragKlasse, nettoZuBrutto, parseBetrag,
@@ -30,13 +31,14 @@ export default function DauerauftraegeClient({ dauerauftraege, log, kategorien, 
   const [fehler, setFehler] = useState<string | null>(null)
   const [meldung, setMeldung] = useState<string | null>(null)
   const [zeigeInaktive, setZeigeInaktive] = useState(false)
+  const [anhangDateien, setAnhangDateien] = useState<File[]>([])
 
   const aktive   = dauerauftraege.filter(d => d.aktiv)
   const inaktive = dauerauftraege.filter(d => !d.aktiv)
   const faellig  = aktive.filter(d => d.naechste_faelligkeit <= heuteIso()).length
 
   function neu() {
-    setFehler(null); setMeldung(null)
+    setFehler(null); setMeldung(null); setAnhangDateien([])
     setForm({ typ: 'ausgabe', beschreibung: '', kategorie_id: null, konto_id: null, betrag_text: '', ust_satz: 20, intervall: 'monatlich', tag_im_monat: 1, naechste_faelligkeit: heuteIso(), notizen: null })
   }
   function bearbeiten(d: R) {
@@ -64,6 +66,13 @@ export default function DauerauftraegeClient({ dauerauftraege, log, kategorien, 
     startTransition(async () => {
       const res = await speichereDauerauftrag({ typ, beschreibung, kategorie_id, konto_id, ust_satz, intervall, tag_im_monat, naechste_faelligkeit, notizen, betrag_netto: betrag }, id)
       if (!res.ok) { setFehler(res.error); return }
+      // Vorgemerkte Anhänge an den neuen Dauerauftrag hängen
+      const neueId = res.data?.id
+      if (!id && neueId && anhangDateien.length > 0) {
+        const probleme = await ladeAnhaengeHoch({ dauerauftrag_id: neueId }, anhangDateien)
+        setAnhangDateien([])
+        if (probleme.length > 0) { setForm(null); setFehler(`Dauerauftrag angelegt, aber nicht alle Anhänge konnten gespeichert werden: ${probleme.join(' · ')}`); router.refresh(); return }
+      }
       setForm(null); setMeldung(id ? 'Dauerauftrag gespeichert.' : 'Dauerauftrag angelegt.')
       router.refresh()
     })
@@ -182,6 +191,14 @@ export default function DauerauftraegeClient({ dauerauftraege, log, kategorien, 
             <label className="form-label">Notizen</label>
             <input value={form.notizen ?? ''} onChange={e => setForm({ ...form, notizen: e.target.value || null })} className="input" placeholder="Optional" />
           </div>
+          <AnhangFeld
+            id="dauerauftrag-anhang"
+            label="Anhänge (z. B. Vertrag als PDF)"
+            ziel={form.id ? { dauerauftrag_id: form.id } : null}
+            vorhanden={form.id ? ((dauerauftraege.find(d => d.id === form.id)?.ablage_dateien ?? []) as AnhangDatei[]) : []}
+            vorgemerkt={anhangDateien}
+            onVorgemerkt={setAnhangDateien}
+          />
           <p className="text-xs text-hs-text-2">Fällige Daueraufträge werden täglich automatisch verbucht (Datum = Fälligkeit). Fällt die Fälligkeit in einen abgeschlossenen Monat, wird der Lauf übersprungen und protokolliert.</p>
           <div className="flex items-center gap-2">
             <button type="submit" disabled={pending} className="btn-primary">{pending ? 'Speichern …' : 'Speichern'}</button>
@@ -218,6 +235,15 @@ export default function DauerauftraegeClient({ dauerauftraege, log, kategorien, 
                   <tr key={d.id} className={`border-b border-hs-line last:border-0 hover:bg-hs-bg/60 ${d.aktiv ? '' : 'opacity-50'}`}>
                     <td className="px-4 py-2.5">
                       <p className="font-medium">{d.beschreibung}</p>
+                      {((d.ablage_dateien ?? []) as AnhangDatei[]).length > 0 && (
+                        <p className="text-xs flex flex-wrap gap-x-2">
+                          {((d.ablage_dateien ?? []) as AnhangDatei[]).map(a => (
+                            <a key={a.id} href={`/api/datencenter/datei/${a.id}`} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 text-hs-blue-700 hover:underline">
+                              <Paperclip size={11} strokeWidth={1.75} />{a.dateiname}
+                            </a>
+                          ))}
+                        </p>
+                      )}
                       <p className="text-xs text-hs-text-2">{(d.ea_kategorien as R | null)?.name ?? 'ohne Kategorie'}{d.notizen ? ` · ${d.notizen}` : ''}</p>
                     </td>
                     <td className="px-4 py-2.5"><span className={typPillKlasse(d.typ)}>{typLabel(d.typ)}</span></td>

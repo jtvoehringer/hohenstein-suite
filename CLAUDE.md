@@ -81,6 +81,11 @@
   Karte „Support-Tickets“ auf Firmen-/Kontakt-Detailseiten (`components/support/SupportTicketsKarte.tsx`, Suspense-Slot `supportKarte`).
   Env: `JIRA_EMAIL`, `JIRA_API_TOKEN` (Agent im Projekt), optional `JIRA_SITE_URL`, `JIRA_SUPPORT_PROJECT`, `JIRA_CLOUD_ID` (Service-Konto, scoped Token).
 - PWA: Manifest `src/app/manifest.ts`, Apple-Metadaten in `src/app/layout.tsx`, öffentliche Installationsanleitung /installieren (Link fürs Team).
+- PDF-Anhänge (Migrationen `beleg_anhaenge_rechnungen`, `anhaenge_anlagen_dauerauftraege`): E&A-Buchungen und Eingangsrechnungen hängen Belege über
+  `ea_belege` (Bucket `ea-belege`, Upload /api/buchhaltung/belege mit `transaktion_id` bzw. `eingangsrechnung_id`, ohne KI, max. 4 MB; Öffnen über
+  /api/buchhaltung/belege/[id]); beim Bezahlen einer Eingangsrechnung wandern ihre Belege an die E&A-Ausgabe, Zahlung zurücknehmen löst sie wieder.
+  Komponente `components/ea/BuchungBelege.tsx` (Buchungsformular, Eingangsrechnungs-Dialog). Fakturierungsbelege (Rechnung/Angebot/Gutschrift),
+  Anlagen und Daueraufträge nutzen die Datencenter-Ablage (`ablage_dateien.beleg_id/anlage_id/dauerauftrag_id`; `DateienKarte` bzw. `components/ui/AnhangFeld.tsx`).
 - Verbindlichkeiten: `eingangsrechnungen` (/rechnungen/verbindlichkeiten); Bezahlen bucht E&A-Ausgabe (`import_quelle='eingangsrechnung'`),
   Zahlung zurücknehmen löscht sie (nur wenn nicht gesperrt). Fällige Eingangs-/überfällige Ausgangsrechnungen erscheinen in der Hinweis-Glocke.
 

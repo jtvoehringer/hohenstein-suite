@@ -44,6 +44,12 @@ export async function POST(req: NextRequest) {
   const firmaId   = (body.firma_id as string | null) || null
   const kontaktId = (body.kontakt_id as string | null) || null
   const aufgabeId = (body.aufgabe_id as string | null) || null
+  // Weitere Anhang-Ziele: Fakturierungsbeleg, Anlage, Dauerauftrag (Tabelle → Spalte)
+  const weitereZiele: { spalte: string; tabelle: string; id: string | null; label: string }[] = [
+    { spalte: 'beleg_id',        tabelle: 'belege',            id: (body.beleg_id as string | null) || null,        label: 'Beleg' },
+    { spalte: 'anlage_id',       tabelle: 'anlagen',           id: (body.anlage_id as string | null) || null,       label: 'Anlage' },
+    { spalte: 'dauerauftrag_id', tabelle: 'ea_dauerauftraege', id: (body.dauerauftrag_id as string | null) || null, label: 'Dauerauftrag' },
+  ]
 
   // Zuordnungen gegen den Mandanten prüfen
   if (ordnerId) {
@@ -61,6 +67,12 @@ export async function POST(req: NextRequest) {
   if (aufgabeId) {
     const { data } = await (supabase.from('aufgaben') as any).select('id').eq('id', aufgabeId).eq('tenant_id', tenantId).maybeSingle()
     if (!data) return NextResponse.json({ error: 'Aufgabe nicht gefunden' }, { status: 404 })
+  }
+
+  for (const z of weitereZiele) {
+    if (!z.id) continue
+    const { data } = await (supabase.from(z.tabelle) as any).select('id').eq('id', z.id).eq('tenant_id', tenantId).maybeSingle()
+    if (!data) return NextResponse.json({ error: `${z.label} nicht gefunden` }, { status: 404 })
   }
 
   // ── Schritt 1: signierte Upload-URL ──
@@ -89,13 +101,14 @@ export async function POST(req: NextRequest) {
         firma_id:      firmaId,
         kontakt_id:    kontaktId,
         aufgabe_id:    aufgabeId,
+        ...Object.fromEntries(weitereZiele.map(z => [z.spalte, z.id])),
         dateiname:     name,
         dateityp:      typ,
         groesse_bytes: groesse,
         storage_pfad:  pfad,
         erstellt_von:  user.id,
       })
-      .select('id, dateiname, dateityp, groesse_bytes, ordner_id, firma_id, kontakt_id, aufgabe_id, erstellt_am')
+      .select('id, dateiname, dateityp, groesse_bytes, ordner_id, firma_id, kontakt_id, aufgabe_id, beleg_id, anlage_id, dauerauftrag_id, erstellt_am')
       .single()
 
     if (dbErr) {

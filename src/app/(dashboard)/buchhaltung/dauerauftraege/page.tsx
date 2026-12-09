@@ -17,7 +17,7 @@ export default async function DauerauftraegePage() {
 
   const [{ data: daRaw }, { data: logRaw }, kategorien, konten] = await Promise.all([
     (supabase.from('ea_dauerauftraege') as any)
-      .select('id, typ, beschreibung, kategorie_id, konto_id, betrag_netto, ust_satz, intervall, tag_im_monat, naechste_faelligkeit, aktiv, notizen, erstellt_am, ea_kategorien(name), konten(name)')
+      .select('id, typ, beschreibung, kategorie_id, konto_id, betrag_netto, ust_satz, intervall, tag_im_monat, naechste_faelligkeit, aktiv, notizen, erstellt_am, ea_kategorien(name), konten(name), ablage_dateien(id, dateiname, dateityp)')
       .eq('tenant_id', tenantId)
       .order('aktiv', { ascending: false })
       .order('naechste_faelligkeit'),

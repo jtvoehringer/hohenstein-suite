@@ -31,7 +31,7 @@ export default async function BelegDetailPage({ params }: { params: Promise<{ id
   const adminOk  = canAdmin(membership.role)
 
   const { data: belegRaw } = await (supabase.from('ea_belege') as any)
-    .select('id, dateiname, dateityp, groesse_bytes, storage_pfad, status, erkannte_daten, fehler_details, hochgeladen_am, verbucht_am, ea_transaktion_id, ea_transaktionen(id, typ, datum, beschreibung, betrag_netto, betrag_brutto, ust_satz, is_locked)')
+    .select('id, dateiname, dateityp, groesse_bytes, storage_pfad, status, erkannte_daten, fehler_details, hochgeladen_am, verbucht_am, ea_transaktion_id, eingangsrechnung_id, ea_transaktionen(id, typ, datum, beschreibung, betrag_netto, betrag_brutto, ust_satz, is_locked)')
     .eq('id', id).eq('tenant_id', tenantId).maybeSingle()
   if (!belegRaw) notFound()
   const beleg = belegRaw as R
@@ -134,6 +134,11 @@ export default async function BelegDetailPage({ params }: { params: Promise<{ id
               <dt className="text-hs-text-2">Brutto</dt><dd className={`font-mono tabular-nums font-semibold ${tx!.typ === 'einnahme' ? 'text-hs-ok-fg' : ''}`}>{fmtEuroMitZeichen(tx!.betrag_brutto)}</dd>
             </dl>
             <Link href={`/buchhaltung/${tx!.id}`} className="btn-secondary">Buchung öffnen</Link>
+          </div>
+        ) : beleg.eingangsrechnung_id ? (
+          <div className="card text-sm text-hs-text-2 space-y-2">
+            <p>Dieser Beleg gehört zu einer offenen Eingangsrechnung. Er wird automatisch an die E&amp;A-Ausgabe gehängt, sobald die Eingangsrechnung bezahlt wird.</p>
+            <Link href="/rechnungen/verbindlichkeiten" className="btn-secondary">Zu den Verbindlichkeiten</Link>
           </div>
         ) : writeOk ? (
           <div className="space-y-3">

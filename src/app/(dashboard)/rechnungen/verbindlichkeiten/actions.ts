@@ -127,7 +127,12 @@ export async function bezahleEingangsrechnung(id: string, zahlung: Eingangsrechn
     await (supabase.from('ea_transaktionen') as R).delete().eq('id', (tx as R).id).eq('tenant_id', tenantId)
     return { ok: false, error: (error as R).message }
   }
+  // Angehängte Belege (PDF) wandern an die neue E&A-Ausgabe
+  await (supabase.from('ea_belege') as R)
+    .update({ ea_transaktion_id: (tx as R).id, status: 'verbucht', verbucht_am: new Date().toISOString() })
+    .eq('eingangsrechnung_id', id).eq('tenant_id', tenantId)
   revalidate()
+  revalidatePath('/buchhaltung/belege')
   return { ok: true }
 }
 
@@ -143,6 +148,10 @@ export async function zahlungZuruecknehmen(id: string): Promise<ActionResult> {
     const { data: tx } = await (supabase.from('ea_transaktionen') as R).select('id, is_locked').eq('id', er.ea_transaktion_id).eq('tenant_id', tenantId).maybeSingle()
     if (tx && (tx as R).is_locked) return { ok: false, error: 'Die zugehörige E&A-Buchung ist gesperrt (Monatsabschluss/UVA) – die Zahlung kann nicht zurückgenommen werden.' }
     if (tx) {
+      // Belege von der Buchung lösen – sie bleiben an der Eingangsrechnung
+      await (supabase.from('ea_belege') as R)
+        .update({ ea_transaktion_id: null, status: 'erkannt', verbucht_am: null })
+        .eq('eingangsrechnung_id', id).eq('tenant_id', tenantId)
       const { error } = await (supabase.from('ea_transaktionen') as R).delete().eq('id', er.ea_transaktion_id).eq('tenant_id', tenantId)
       if (error) return { ok: false, error: (error as R).message }
     }
@@ -172,8 +181,15 @@ export async function loescheEingangsrechnung(id: string): Promise<ActionResult>
   const { data: raw } = await (supabase.from('eingangsrechnungen') as R).select('id, status').eq('id', id).eq('tenant_id', tenantId).maybeSingle()
   if (!raw) return { ok: false, error: 'Eingangsrechnung nicht gefunden.' }
   if ((raw as R).status === 'bezahlt') return { ok: false, error: 'Bezahlte Eingangsrechnungen können nicht gelöscht werden – zuerst die Zahlung zurücknehmen.' }
+  const { data: anh } = await (supabase.from('ea_belege') as R).select('id, storage_pfad').eq('eingangsrechnung_id', id).eq('tenant_id', tenantId)
   const { error } = await (supabase.from('eingangsrechnungen') as R).delete().eq('id', id).eq('tenant_id', tenantId)
   if (error) return { ok: false, error: (error as R).message }
+  // Angehängte Belege mitlöschen (Datei + Datensatz)
+  const anhaenge = (anh ?? []) as R[]
+  if (anhaenge.length > 0) {
+    await (supabase.from('ea_belege') as R).delete().in('id', anhaenge.map(a => a.id)).eq('tenant_id', tenantId)
+    await supabase.storage.from('ea-belege').remove(anhaenge.map(a => a.storage_pfad).filter(Boolean))
+  }
   revalidate()
   return { ok: true }
 }

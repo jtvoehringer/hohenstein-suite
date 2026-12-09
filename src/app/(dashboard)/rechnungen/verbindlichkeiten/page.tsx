@@ -27,7 +27,7 @@ export default async function VerbindlichkeitenPage({ searchParams }: { searchPa
   const filter = filterRaw === 'bezahlt' || filterRaw === 'alle' ? filterRaw : 'offen'
   const heute = heuteIso()
 
-  let q = (supabase.from('eingangsrechnungen') as R).select('*').eq('tenant_id', tenantId)
+  let q = (supabase.from('eingangsrechnungen') as R).select('*, ea_belege(id, dateiname, dateityp, hochgeladen_am)').eq('tenant_id', tenantId)
   if (filter === 'offen') q = q.eq('status', 'offen').order('faellig_am', { ascending: true })
   else if (filter === 'bezahlt') q = q.eq('status', 'bezahlt').order('bezahlt_am', { ascending: false }).limit(200)
   else q = q.order('datum', { ascending: false }).limit(300)
@@ -42,7 +42,9 @@ export default async function VerbindlichkeitenPage({ searchParams }: { searchPa
   ])
 
   const rows: EingangsrechnungRow[] = ((data ?? []) as R[]).map(r => ({
-    id: r.id, firma_id: r.firma_id ?? null, lieferant: r.lieferant ?? '', rechnungsnummer: r.rechnungsnummer ?? null,
+    id: r.id,
+    belege: ((r.ea_belege ?? []) as R[]).sort((a, b) => String(a.hochgeladen_am).localeCompare(String(b.hochgeladen_am))).map(b => ({ id: b.id, dateiname: b.dateiname, dateityp: b.dateityp ?? null })),
+    firma_id: r.firma_id ?? null, lieferant: r.lieferant ?? '', rechnungsnummer: r.rechnungsnummer ?? null,
     beschreibung: r.beschreibung ?? '', datum: r.datum, faellig_am: r.faellig_am,
     betrag_netto: Number(r.betrag_netto ?? 0), ust_satz: Number(r.ust_satz ?? 20), ust_betrag: Number(r.ust_betrag ?? 0),
     betrag_brutto: Number(r.betrag_brutto ?? 0), abzugsfaehig_pct: Number(r.abzugsfaehig_pct ?? 100),

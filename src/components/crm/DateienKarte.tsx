@@ -21,12 +21,13 @@ export type KarteDatei = {
 }
 
 export default function DateienKarte({
-  dateien, firmaId, kontaktId, aufgabeId, writeOk, titel = 'Dateien',
+  dateien, firmaId, kontaktId, aufgabeId, belegId, writeOk, titel = 'Dateien',
 }: {
   dateien: KarteDatei[]
   firmaId?: string | null
   kontaktId?: string | null
   aufgabeId?: string | null
+  belegId?: string | null
   writeOk: boolean
   titel?: string
 }) {
@@ -43,7 +44,7 @@ export default function DateienKarte({
     const fehlgeschlagen: string[] = []
     for (const f of files) {
       try {
-        const res = await dateiHochladen(f, { firma_id: firmaId, kontakt_id: kontaktId, aufgabe_id: aufgabeId })
+        const res = await dateiHochladen(f, { firma_id: firmaId, kontakt_id: kontaktId, aufgabe_id: aufgabeId, beleg_id: belegId })
         if (!res.ok) fehlgeschlagen.push(`${f.name}: ${res.error}`)
       } catch (err) { fehlgeschlagen.push(`${f.name}: ${err instanceof Error ? err.message : 'Upload fehlgeschlagen'}`) }
       setUploading(n => n - 1)
