@@ -71,7 +71,7 @@ export async function ladeDashboard(tenantId: string): Promise<DashboardDaten> {
     { count: daFehler },
     { data: einstellungen },
   ] = await Promise.all([
-    q('ea_transaktionen').select('typ, datum, betrag_netto').eq('tenant_id', tenantId).gte('datum', ladenAb).lte('datum', heute),
+    q('ea_transaktionen').select('typ, datum, betrag_netto').eq('tenant_id', tenantId).eq('erfolgsneutral', false).gte('datum', ladenAb).lte('datum', heute),
     q('pipeline_eintraege').select('stufe, wert_euro').eq('tenant_id', tenantId).eq('erledigt', false).neq('stufe', 'verloren'),
     q('aufgaben')
       .select('id, titel, beschreibung, status, prioritaet, verantwortlich_id, fuer_alle, faellig_am, kontakt_id, firma_id, bereich, erledigt_am, erstellt_von, erstellt_am, aktualisiert_am')

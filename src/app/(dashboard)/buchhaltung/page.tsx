@@ -43,7 +43,7 @@ export default async function BuchhaltungPage({ searchParams }: { searchParams: 
   const bis = monat ? letzterTag(jahr, monat) : `${jahr}-12-31`
 
   let query = (supabase.from('ea_transaktionen') as any)
-    .select('id, typ, datum, beschreibung, kategorie_id, firma_id, konto_id, betrag_netto, ust_satz, ust_betrag, betrag_brutto, abzugsfaehig_pct, betrag_abzugsfaehig, belegnummer, is_locked, abgeglichen, import_quelle, notizen, anlage_id, ea_kategorien(name, konto_nr), konten(name), firmen(name), ea_belege(id)')
+    .select('id, typ, datum, beschreibung, kategorie_id, firma_id, konto_id, betrag_netto, ust_satz, ust_betrag, betrag_brutto, abzugsfaehig_pct, betrag_abzugsfaehig, belegnummer, is_locked, abgeglichen, import_quelle, notizen, anlage_id, erfolgsneutral, ea_kategorien(name, konto_nr), konten(name), firmen(name), ea_belege(id)')
     .eq('tenant_id', tenantId)
     .gte('datum', von)
     .lte('datum', bis)
@@ -72,8 +72,11 @@ export default async function BuchhaltungPage({ searchParams }: { searchParams: 
   const istAnlagenkauf = (b: R) => b.typ === 'ausgabe' && !b.anlage_id && (() => { const k = Number((b.ea_kategorien as R | null)?.konto_nr); return k >= 1 && k < 1000 })()
 
   // Summen (netto) + USt/VSt (VSt anteilig abzugsfähig – wie berechne_ea_uva)
+  // Erfolgsneutrale Buchungen (Einlagen/Entnahmen) zählen nicht – nur als eigener Saldo ausgewiesen
   let einnahmenNetto = 0, einnahmenBrutto = 0, ausgabenNetto = 0, ausgabenBrutto = 0, ust = 0, vst = 0
+  let neutralSaldo = 0, neutralAnzahl = 0
   for (const b of buchungen) {
+    if (b.erfolgsneutral) { neutralAnzahl++; neutralSaldo += (b.typ === 'einnahme' ? 1 : -1) * Number(b.betrag_brutto ?? 0); continue }
     const n = Number(b.betrag_netto ?? 0), br = Number(b.betrag_brutto ?? 0), u = Number(b.ust_betrag ?? 0)
     if (b.typ === 'einnahme') { einnahmenNetto += n; einnahmenBrutto += br; ust += u }
     else { ausgabenNetto += n; ausgabenBrutto += br; vst += Math.round(u * Number(b.abzugsfaehig_pct ?? 100)) / 100 }
@@ -114,7 +117,10 @@ export default async function BuchhaltungPage({ searchParams }: { searchParams: 
         <div className="card !p-4">
           <p className="overline">Ergebnis (netto)</p>
           <p className={`kpi mt-1 ${ergebnis >= 0 ? 'text-hs-ok-fg' : 'text-hs-err-fg'}`}>{fmtEuroMitZeichen(ergebnis)}</p>
-          <p className="text-xs text-hs-text-2 mt-0.5">Einnahmen − Ausgaben</p>
+          <p className="text-xs text-hs-text-2 mt-0.5">
+            Einnahmen − Ausgaben
+            {neutralAnzahl > 0 && <span className="block font-mono tabular-nums" title="Einlagen/Entnahmen – nicht im Ergebnis">ohne Einlagen/Entnahmen {fmtEuroMitZeichen(neutralSaldo)}</span>}
+          </p>
         </div>
         <div className="card !p-4">
           <p className="overline">USt / Vorsteuer</p>
@@ -215,6 +221,9 @@ export default async function BuchhaltungPage({ searchParams }: { searchParams: 
                         )}
                         {hatBeleg && (
                           <Link href={`/buchhaltung/belege/${b.ea_belege[0].id}`} title="Beleg anzeigen"><Paperclip size={13} strokeWidth={1.75} className="text-hs-tertiary hover:text-hs-blue-700 shrink-0" /></Link>
+                        )}
+                        {b.erfolgsneutral && (
+                          <span className="pill bg-hs-warn-bg text-hs-warn-fg shrink-0" title="Erfolgsneutral (Einlage/Entnahme) – nicht im Ergebnis, nicht in der UVA">neutral</span>
                         )}
                         {b.anlage_id && (
                           <Link href="/buchhaltung/anlagen" className="pill bg-hs-blue-50 text-hs-blue-700 shrink-0" title={`AfA-Buchung: ${anlageById.get(b.anlage_id)?.bezeichnung ?? 'Anlage'}`}>AfA</Link>

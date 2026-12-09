@@ -74,7 +74,8 @@ export default function BuchungForm({
   const [zeitraum, setZeitraum] = useState<{ offen: boolean; grund: string | null }>({ offen: true, grund: null })
 
   const passendeKategorien = useMemo(
-    () => kategorien.filter(k => k.typ === 'beides' || k.typ === typ),
+    // Erfolgsneutrale Kategorien (Einlage/Entnahme) passen zu beiden Richtungen
+    () => kategorien.filter(k => k.typ === 'beides' || k.typ === 'neutral' || k.typ === typ),
     [kategorien, typ],
   )
 
@@ -89,7 +90,8 @@ export default function BuchungForm({
   function kategorieWaehlen(id: string) {
     setKategorieId(id)
     const k = kategorien.find(x => x.id === id)
-    if (k) { setUstSatz(k.ust_satz_std); setAbzug(k.abzugsfaehig_pct) }
+    if (k?.typ === 'neutral') { setUstSatz(0); setAbzug(0) }
+    else if (k) { setUstSatz(k.ust_satz_std); setAbzug(k.abzugsfaehig_pct) }
     else   { setAbzug(100) }
   }
 
@@ -98,6 +100,7 @@ export default function BuchungForm({
   const netto  = betragOk ? (modus === 'brutto' ? bruttoZuNetto(betrag, ustSatz) : Math.round(betrag * 100) / 100) : null
   // Anlagenkauf: Ausgabe in einer Kategorie der Kontenklasse 0 → gehört ins Anlagenverzeichnis (Migration 018)
   const gewaehlteKategorie = kategorien.find(k => k.id === kategorieId)
+  const istNeutral = gewaehlteKategorie?.typ === 'neutral'
   const istAnlagenkauf = typ === 'ausgabe' && gewaehlteKategorie != null && Number(gewaehlteKategorie.konto_nr) >= 1 && Number(gewaehlteKategorie.konto_nr) < 1000
   const brutto = netto != null ? nettoZuBrutto(netto, ustSatz) : null
   const ust    = netto != null ? ustBetrag(netto, ustSatz) : null
@@ -204,6 +207,11 @@ export default function BuchungForm({
               </option>
             ))}
           </select>
+          {istNeutral && (
+            <p className="text-xs text-hs-blue-700 mt-1">
+              Erfolgsneutral ({typ === 'einnahme' ? 'Geld kommt aufs Konto, z. B. Einlage' : 'Geld geht vom Konto, z. B. Entnahme'}): wirkt nur auf den Kontostand – nicht im E&amp;A-Ergebnis, nicht in der UVA, keine USt.
+            </p>
+          )}
           {istAnlagenkauf && (
             <p className="text-xs text-hs-blue-700 mt-1">
               Kontenklasse 0 (Anlagevermögen): {anlageWeiterleitung ? 'nach dem Speichern geht es direkt zum Anlagenverzeichnis, um die Anlage mit Nutzungsdauer und AfA zu erfassen.' : 'die Anlage wird im Anlagenverzeichnis abgeschrieben.'}
@@ -215,7 +223,7 @@ export default function BuchungForm({
         </div>
         <div>
           <label className="form-label">USt-Satz *</label>
-          <select value={ustSatz} disabled={disabledKern} onChange={e => setUstSatz(Number(e.target.value))} className="input">
+          <select value={ustSatz} disabled={disabledKern || istNeutral} onChange={e => setUstSatz(Number(e.target.value))} className="input">
             {UST_SAETZE.map(u => <option key={u.value} value={u.value}>{u.label}</option>)}
           </select>
         </div>
@@ -235,10 +243,10 @@ export default function BuchungForm({
         </div>
         <div>
           <label className="form-label">Abzugsfähig (%)</label>
-          <input type="number" min={0} max={100} step={1} value={abzug} disabled={disabledKern || typ === 'einnahme'}
+          <input type="number" min={0} max={100} step={1} value={abzug} disabled={disabledKern || typ === 'einnahme' || istNeutral}
             onChange={e => setAbzug(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
             className="input font-mono tabular-nums text-right" />
-          {typ === 'ausgabe' && abzug < 100 && (
+          {typ === 'ausgabe' && abzug < 100 && !istNeutral && (
             <p className="text-xs text-hs-warn-fg mt-1">Nur {abzug} % dieser Ausgabe (und der Vorsteuer) werden steuerlich berücksichtigt (§ 20 EStG).</p>
           )}
         </div>

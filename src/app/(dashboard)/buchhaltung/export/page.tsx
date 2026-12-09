@@ -24,7 +24,7 @@ export default async function ExportPage({ searchParams }: { searchParams: Promi
 
   const [{ data: txRaw }, { data: einstRaw }] = await Promise.all([
     (supabase.from('ea_transaktionen') as any)
-      .select('id, typ, datum, beschreibung, kategorie_id, betrag_netto, ust_satz, ust_betrag, betrag_brutto, abzugsfaehig_pct, betrag_abzugsfaehig, belegnummer, is_locked, abgeglichen, import_quelle, notizen, ea_kategorien(name, konto_nr), konten(name), firmen(name)')
+      .select('id, typ, datum, beschreibung, kategorie_id, betrag_netto, ust_satz, ust_betrag, betrag_brutto, abzugsfaehig_pct, betrag_abzugsfaehig, belegnummer, is_locked, abgeglichen, import_quelle, notizen, erfolgsneutral, ea_kategorien(name, konto_nr), konten(name), firmen(name)')
       .eq('tenant_id', tenantId).gte('datum', von).lte('datum', bis)
       .order('datum').order('erstellt_am'),
     (supabase.from('tenant_einstellungen') as any)
@@ -36,8 +36,9 @@ export default async function ExportPage({ searchParams }: { searchParams: Promi
   const map = new Map<string, KategorieSumme>()
   for (const b of buchungen) {
     const kat = b.ea_kategorien as R | null
-    const key = `${b.typ}:${b.kategorie_id ?? 'ohne'}`
-    const s = map.get(key) ?? { key, name: kat?.name ?? 'Ohne Kategorie', konto_nr: kat?.konto_nr ?? null, typ: b.typ, anzahl: 0, netto: 0, ust: 0, brutto: 0, abzugsfaehig: 0 }
+    const neutral = !!b.erfolgsneutral
+    const key = `${b.typ}:${neutral ? 'neutral:' : ''}${b.kategorie_id ?? 'ohne'}`
+    const s = map.get(key) ?? { key, name: kat?.name ?? 'Ohne Kategorie', konto_nr: kat?.konto_nr ?? null, typ: b.typ, neutral, anzahl: 0, netto: 0, ust: 0, brutto: 0, abzugsfaehig: 0 }
     s.anzahl++
     s.netto  += Number(b.betrag_netto ?? 0)
     s.ust    += Number(b.ust_betrag ?? 0)
@@ -46,8 +47,9 @@ export default async function ExportPage({ searchParams }: { searchParams: Promi
     map.set(key, s)
   }
   const kategorien = Array.from(map.values()).sort((a, b) => (a.konto_nr ?? 9999) - (b.konto_nr ?? 9999) || a.name.localeCompare(b.name))
-  const einnahmen = kategorien.filter(k => k.typ === 'einnahme').reduce((s, k) => s + k.netto, 0)
-  const ausgaben  = kategorien.filter(k => k.typ === 'ausgabe').reduce((s, k) => s + k.abzugsfaehig, 0)
+  // Erfolgsneutrale Buchungen (Einlagen/Entnahmen) gehören nicht in den Gewinn
+  const einnahmen = kategorien.filter(k => k.typ === 'einnahme' && !k.neutral).reduce((s, k) => s + k.netto, 0)
+  const ausgaben  = kategorien.filter(k => k.typ === 'ausgabe' && !k.neutral).reduce((s, k) => s + k.abzugsfaehig, 0)
 
   return (
     <div className="max-w-5xl mx-auto space-y-5">

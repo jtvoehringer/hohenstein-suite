@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Pencil, Plus, Download, Check, X } from 'lucide-react'
-import { UST_SAETZE, typLabel, typPillKlasse, type KategorieOption } from '@/lib/ea/types'
+import { UST_SAETZE, KATEGORIE_TYPEN, typLabel, typPillKlasse, type KategorieOption, type KategorieTyp } from '@/lib/ea/types'
 import { speichereKategorie, setzeKategorieAktiv, standardkategorienUebernehmenAction, type KategorieInput } from '../actions'
 
 type FormState = KategorieInput & { id?: string }
@@ -25,11 +25,12 @@ export default function KategorienClient({ kategorien, writeOk, fehlendeVorlagen
   const sichtbar = kategorien.filter(k => zeigeInaktive || k.aktiv)
   const einnahmen = sichtbar.filter(k => k.typ === 'einnahme' || k.typ === 'beides')
   const ausgaben  = sichtbar.filter(k => k.typ === 'ausgabe')
+  const neutral   = sichtbar.filter(k => k.typ === 'neutral')
   const anzahlInaktiv = kategorien.filter(k => !k.aktiv).length
 
-  function neu(typ: 'einnahme' | 'ausgabe' = 'ausgabe') {
+  function neu(typ: KategorieTyp = 'ausgabe') {
     setFehler(null); setMeldung(null)
-    setForm({ ...LEER, typ, sortierung: (Math.max(0, ...kategorien.map(k => k.sortierung)) + 10) })
+    setForm({ ...LEER, typ, ...(typ === 'neutral' ? { ust_satz_std: 0, abzugsfaehig_pct: 0 } : {}), sortierung: (Math.max(0, ...kategorien.map(k => k.sortierung)) + 10) })
   }
   function bearbeiten(k: KategorieOption) {
     setFehler(null); setMeldung(null)
@@ -99,11 +100,14 @@ export default function KategorienClient({ kategorien, writeOk, fehlendeVorlagen
     )
   }
 
-  function Tabelle({ titel, rows, typ }: { titel: string; rows: KategorieOption[]; typ: 'einnahme' | 'ausgabe' }) {
+  function Tabelle({ titel, hinweis, rows, typ }: { titel: string; hinweis?: string; rows: KategorieOption[]; typ: KategorieTyp }) {
     return (
       <div className="card !p-0 overflow-hidden">
         <div className="px-4 py-3 border-b border-hs-line flex items-center justify-between">
-          <h2 className="text-sm font-semibold">{titel} <span className="text-hs-text-2 font-normal">({rows.length})</span></h2>
+          <div>
+            <h2 className="text-sm font-semibold">{titel} <span className="text-hs-text-2 font-normal">({rows.length})</span></h2>
+            {hinweis && <p className="text-xs text-hs-text-2 mt-0.5">{hinweis}</p>}
+          </div>
           {writeOk && <button type="button" onClick={() => neu(typ)} className="text-xs text-hs-blue-700 hover:underline inline-flex items-center gap-1"><Plus size={13} strokeWidth={2} /> Neu</button>}
         </div>
         <div className="overflow-x-auto">
@@ -165,10 +169,12 @@ export default function KategorienClient({ kategorien, writeOk, fehlendeVorlagen
             </div>
             <div>
               <label className="form-label">Typ *</label>
-              <select value={form.typ} onChange={e => setForm({ ...form, typ: e.target.value as FormState['typ'] })} className="input">
-                <option value="einnahme">Einnahme</option>
-                <option value="ausgabe">Ausgabe</option>
-                <option value="beides">Beides</option>
+              <select value={form.typ} className="input"
+                onChange={e => {
+                  const typ = e.target.value as KategorieTyp
+                  setForm(typ === 'neutral' ? { ...form, typ, ust_satz_std: 0, abzugsfaehig_pct: 0 } : { ...form, typ })
+                }}>
+                {KATEGORIE_TYPEN.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
             </div>
             <div>
@@ -178,13 +184,13 @@ export default function KategorienClient({ kategorien, writeOk, fehlendeVorlagen
             </div>
             <div>
               <label className="form-label">USt-Satz</label>
-              <select value={form.ust_satz_std} onChange={e => setForm({ ...form, ust_satz_std: Number(e.target.value) })} className="input">
+              <select value={form.ust_satz_std} disabled={form.typ === 'neutral'} onChange={e => setForm({ ...form, ust_satz_std: Number(e.target.value) })} className="input">
                 {UST_SAETZE.map(u => <option key={u.value} value={u.value}>{u.value} %</option>)}
               </select>
             </div>
             <div>
               <label className="form-label">Abzugsfähig %</label>
-              <input type="number" min={0} max={100} step={1} value={form.abzugsfaehig_pct}
+              <input type="number" min={0} max={100} step={1} value={form.abzugsfaehig_pct} disabled={form.typ === 'neutral'}
                 onChange={e => setForm({ ...form, abzugsfaehig_pct: Number(e.target.value) })} className="input font-mono text-right" />
             </div>
           </div>
@@ -194,6 +200,7 @@ export default function KategorienClient({ kategorien, writeOk, fehlendeVorlagen
               <input type="number" value={form.sortierung} onChange={e => setForm({ ...form, sortierung: Number(e.target.value) })} className="input font-mono text-right" />
             </div>
             <p className="md:col-span-5 text-xs text-hs-text-2">
+              {form.typ === 'neutral' && <><strong>Erfolgsneutral:</strong> für Einlagen/Kapitalzufuhr und Entnahmen der Gesellschafter – die Buchung bewegt nur das Konto, zählt nicht zum E&amp;A-Ergebnis und nicht zur UVA (nicht steuerbar, 0 % USt). </>}
               Abzugsfähig unter 100 % bei gesetzlich beschränkt abzugsfähigen Ausgaben (z. B. 50 % Bewirtung/Repräsentation, § 20 EStG) – der Prozentsatz wird beim Buchen vorbelegt und gilt auch für die Vorsteuer.
             </p>
           </div>
@@ -217,6 +224,7 @@ export default function KategorienClient({ kategorien, writeOk, fehlendeVorlagen
         <>
           <Tabelle titel="Einnahmen" rows={einnahmen} typ="einnahme" />
           <Tabelle titel="Ausgaben" rows={ausgaben} typ="ausgabe" />
+          <Tabelle titel="Erfolgsneutral (Einlagen / Entnahmen)" hinweis="Nur Kontobewegung – nicht im E&A-Ergebnis, nicht in der UVA." rows={neutral} typ="neutral" />
         </>
       )}
     </div>

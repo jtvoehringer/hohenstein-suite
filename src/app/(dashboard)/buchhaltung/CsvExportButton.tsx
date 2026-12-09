@@ -13,6 +13,7 @@ export default function CsvExportButton({ buchungen, dateiname }: { buchungen: R
     const csv = toCsvSemikolon(buchungen, [
       { header: 'Datum',            wert: b => csvDatum(b.datum) },
       { header: 'Typ',              wert: b => b.typ === 'einnahme' ? 'Einnahme' : 'Ausgabe' },
+      { header: 'Erfolgsneutral',   wert: b => b.erfolgsneutral ? 'ja' : 'nein' },
       { header: 'Belegnummer',      wert: b => b.belegnummer ?? '' },
       { header: 'Bezeichnung',      wert: b => b.beschreibung ?? '' },
       { header: 'Kategorie',        wert: b => (b.ea_kategorien as R | null)?.name ?? '' },

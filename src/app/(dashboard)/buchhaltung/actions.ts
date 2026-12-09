@@ -5,7 +5,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getCurrentMembership, canAdmin, canWrite, type UserRole } from '@/lib/auth/roles'
 import { pruefeZeitraumOffen, uebernehmeStandardkategorien } from '@/lib/ea/server'
-import { GUELTIGE_UST_SAETZE, type BuchungInput } from '@/lib/ea/types'
+import { GUELTIGE_UST_SAETZE, type BuchungInput, type KategorieTyp } from '@/lib/ea/types'
 import { ladeAnlagen, afaBuchungsStatus, type AnlageInput, type AfaMethode } from '@/lib/ea/anlagen'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -170,7 +170,7 @@ export async function loescheBuchungForm(id: string): Promise<void> {
 // ── Kategorien ────────────────────────────────────────────────────────────────
 
 export type KategorieInput = {
-  typ: 'einnahme' | 'ausgabe' | 'beides'
+  typ: KategorieTyp
   name: string
   konto_nr: number | null
   ust_satz_std: number
@@ -181,7 +181,9 @@ export type KategorieInput = {
 function normalisiereKategorie(input: KategorieInput): { ok: true; werte: KategorieInput } | { ok: false; error: string } {
   const name = (input.name ?? '').trim()
   if (!name) return { ok: false, error: 'Bitte einen Namen angeben.' }
-  if (!['einnahme', 'ausgabe', 'beides'].includes(input.typ)) return { ok: false, error: 'Ungültiger Typ.' }
+  if (!['einnahme', 'ausgabe', 'beides', 'neutral'].includes(input.typ)) return { ok: false, error: 'Ungültiger Typ.' }
+  // Erfolgsneutral (Einlage/Entnahme): nicht steuerbar, nicht abzugsfähig
+  if (input.typ === 'neutral') input = { ...input, ust_satz_std: 0, abzugsfaehig_pct: 0 }
   const ust = Number(input.ust_satz_std)
   if (!GUELTIGE_UST_SAETZE.includes(ust)) return { ok: false, error: 'Ungültiger USt-Satz.' }
   let abz = Number(input.abzugsfaehig_pct); if (!Number.isFinite(abz)) abz = 100
@@ -206,6 +208,7 @@ export async function speichereKategorie(input: KategorieInput, id?: string): Pr
     return { ok: false, error: msg.includes('unique') || msg.includes('duplicate') ? 'Eine Kategorie mit diesem Namen existiert bereits.' : msg }
   }
   revalidatePath('/buchhaltung/kategorien')
+  revalidateBuchhaltung()
   revalidatePath('/buchhaltung/neu')
   return { ok: true }
 }

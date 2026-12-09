@@ -90,7 +90,7 @@ export default function DauerauftraegeClient({ dauerauftraege, log, kategorien, 
     })
   }
 
-  const passendeKategorien = form ? kategorien.filter(k => k.typ === 'beides' || k.typ === form.typ) : []
+  const passendeKategorien = form ? kategorien.filter(k => k.typ === 'beides' || k.typ === 'neutral' || k.typ === form.typ) : []
 
   return (
     <div className="space-y-5">
