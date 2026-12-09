@@ -56,6 +56,11 @@ export default async function KontenPage() {
                       {kontoTypLabel(k.typ)}{k.iban ? ` · ${k.iban}` : ''} · eröffnet {fmtDatum(k.eroeffnungsdatum)}
                       {k.anzahlOffen > 0 ? ` · ${k.anzahlOffen} nicht abgeglichen` : k.anzahlBewegungen > 0 ? ' · abgestimmt' : ''}
                     </p>
+                    {k.anzahlVorEroeffnung > 0 && (
+                      <p className="text-xs text-hs-warn-fg">
+                        {k.anzahlVorEroeffnung} {k.anzahlVorEroeffnung === 1 ? 'Buchung liegt' : 'Buchungen liegen'} am/vor dem Eröffnungsdatum und {k.anzahlVorEroeffnung === 1 ? 'zählt' : 'zählen'} nicht zum Saldo – ggf. Eröffnungsdatum vorverlegen.
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="text-right shrink-0">

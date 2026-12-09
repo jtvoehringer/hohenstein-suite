@@ -21,6 +21,8 @@ export type KontoMitSaldo = {
   saldoAbgeglichen: number
   anzahlBewegungen: number
   anzahlOffen: number
+  /** Bewegungen am oder vor dem Eröffnungsdatum – stecken laut Definition im Eröffnungssaldo */
+  anzahlVorEroeffnung: number
 }
 
 export async function ladeKontenMitSaldo(supabase: SB, tenantId: string, nurAktive = true): Promise<KontoMitSaldo[]> {
@@ -43,12 +45,13 @@ export async function ladeKontenMitSaldo(supabase: SB, tenantId: string, nurAkti
     eroeffnungsdatum: k.eroeffnungsdatum, eroeffnungssaldo: Number(k.eroeffnungssaldo ?? 0),
     aktiv: k.aktiv !== false, sortierung: Number(k.sortierung ?? 0),
     saldo: Number(k.eroeffnungssaldo ?? 0), saldoAbgeglichen: Number(k.eroeffnungssaldo ?? 0),
-    anzahlBewegungen: 0, anzahlOffen: 0,
+    anzahlBewegungen: 0, anzahlOffen: 0, anzahlVorEroeffnung: 0,
   }))
   const byId = new Map(konten.map(k => [k.id, k]))
 
   const buche = (k: KontoMitSaldo | undefined, datum: string, betrag: number, abgeglichen: boolean) => {
-    if (!k || !(datum > k.eroeffnungsdatum)) return
+    if (!k) return
+    if (!(datum > k.eroeffnungsdatum)) { k.anzahlVorEroeffnung++; return }
     k.saldo += betrag
     k.anzahlBewegungen++
     if (abgeglichen) k.saldoAbgeglichen += betrag
