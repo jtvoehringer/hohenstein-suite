@@ -14,6 +14,8 @@ export type KategorieSumme = {
   name: string
   konto_nr: number | null
   typ: 'einnahme' | 'ausgabe'
+  /** Erfolgsneutral (Einlage/Entnahme) – nicht im E&A-Gewinn */
+  neutral: boolean
   anzahl: number
   netto: number
   ust: number
@@ -34,6 +36,7 @@ export default function ExportClient({ buchungen, kategorien, von, bis, betriebN
     downloadCSV(toCsvSemikolon(buchungen, [
       { header: 'Datum',            wert: b => csvDatum(b.datum) },
       { header: 'Typ',              wert: b => b.typ === 'einnahme' ? 'Einnahme' : 'Ausgabe' },
+      { header: 'Erfolgsneutral',   wert: b => b.erfolgsneutral ? 'ja' : 'nein' },
       { header: 'Belegnummer',      wert: b => b.belegnummer ?? '' },
       { header: 'Bezeichnung',      wert: b => b.beschreibung ?? '' },
       { header: 'Kategorie',        wert: b => (b.ea_kategorien as R | null)?.name ?? '' },
@@ -55,7 +58,7 @@ export default function ExportClient({ buchungen, kategorien, von, bis, betriebN
 
   function kategorienCsv() {
     downloadCSV(toCsvSemikolon(kategorien, [
-      { header: 'Typ',           wert: k => k.typ === 'einnahme' ? 'Einnahme' : 'Ausgabe' },
+      { header: 'Typ',           wert: k => k.neutral ? (k.typ === 'einnahme' ? 'Einlage (neutral)' : 'Entnahme (neutral)') : k.typ === 'einnahme' ? 'Einnahme' : 'Ausgabe' },
       { header: 'Konto-Nr',      wert: k => k.konto_nr ?? '' },
       { header: 'Kategorie',     wert: k => k.name },
       { header: 'Buchungen',     wert: k => k.anzahl },
@@ -84,8 +87,9 @@ export default function ExportClient({ buchungen, kategorien, von, bis, betriebN
     ]), `ea_steuerberater_${betriebName.replace(/[^a-zA-Z0-9]+/g, '_')}_${suffix}.csv`)
   }
 
-  const einnahmen = kategorien.filter(k => k.typ === 'einnahme')
-  const ausgaben  = kategorien.filter(k => k.typ === 'ausgabe')
+  const einnahmen = kategorien.filter(k => k.typ === 'einnahme' && !k.neutral)
+  const ausgaben  = kategorien.filter(k => k.typ === 'ausgabe' && !k.neutral)
+  const neutral   = kategorien.filter(k => k.neutral)
   const sum = (rows: KategorieSumme[], f: keyof KategorieSumme) => rows.reduce((s, r) => s + Number(r[f] ?? 0), 0)
 
   function KategorieTabelle({ titel, rows }: { titel: string; rows: KategorieSumme[] }) {
@@ -156,6 +160,7 @@ export default function ExportClient({ buchungen, kategorien, von, bis, betriebN
 
       <KategorieTabelle titel="Einnahmen je Kategorie" rows={einnahmen} />
       <KategorieTabelle titel="Ausgaben je Kategorie" rows={ausgaben} />
+      {neutral.length > 0 && <KategorieTabelle titel="Erfolgsneutral – Einlagen / Entnahmen (nicht im Gewinn)" rows={neutral} />}
     </div>
   )
 }

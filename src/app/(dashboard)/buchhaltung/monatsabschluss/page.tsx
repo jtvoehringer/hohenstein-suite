@@ -33,7 +33,7 @@ export default async function MonatsabschlussPage({ searchParams }: { searchPara
     (supabase.from('ea_uva') as any)
       .select('zeitraum, gesperrt').eq('tenant_id', tenantId).eq('jahr', jahr).eq('gesperrt', true),
     (supabase.from('ea_transaktionen') as any)
-      .select('datum, typ, betrag_netto').eq('tenant_id', tenantId)
+      .select('datum, typ, betrag_netto, erfolgsneutral').eq('tenant_id', tenantId)
       .gte('datum', `${jahr}-01-01`).lte('datum', `${jahr}-12-31`),
   ])
 
@@ -45,6 +45,7 @@ export default async function MonatsabschlussPage({ searchParams }: { searchPara
     const m = parseInt(String(t.datum).slice(5, 7), 10)
     const k = kennzahlen.get(m) ?? { anzahl: 0, einnahmen: 0, ausgaben: 0 }
     k.anzahl++
+    if (t.erfolgsneutral) { kennzahlen.set(m, k); continue }  // Einlagen/Entnahmen: nicht in Einnahmen/Ausgaben
     if (t.typ === 'einnahme') k.einnahmen += Number(t.betrag_netto ?? 0)
     else k.ausgaben += Number(t.betrag_netto ?? 0)
     kennzahlen.set(m, k)

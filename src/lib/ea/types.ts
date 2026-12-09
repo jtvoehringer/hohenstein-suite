@@ -3,7 +3,21 @@
 // supabase/migrations_legacy/003_ea.sql.
 
 export type BuchungTyp = 'einnahme' | 'ausgabe'
-export type KategorieTyp = 'einnahme' | 'ausgabe' | 'beides'
+export type KategorieTyp = 'einnahme' | 'ausgabe' | 'beides' | 'neutral'
+
+/** Kategorietypen für Auswahlfelder. 'neutral' = erfolgsneutral (Einlagen/Entnahmen,
+ *  Kapitalzufuhr): nur Kontobewegung, nicht im E&A-Ergebnis und nicht in der UVA. */
+export const KATEGORIE_TYPEN: { value: KategorieTyp; label: string }[] = [
+  { value: 'einnahme', label: 'Einnahme' },
+  { value: 'ausgabe',  label: 'Ausgabe' },
+  { value: 'beides',   label: 'Beides' },
+  { value: 'neutral',  label: 'Erfolgsneutral (Einlage/Entnahme)' },
+]
+
+/** Erfolgsneutrale Buchung? (Spalte ea_transaktionen.erfolgsneutral, per Trigger aus der Kategorie) */
+export function istErfolgsneutral(b: { erfolgsneutral?: boolean | null } | null | undefined): boolean {
+  return b?.erfolgsneutral === true
+}
 export type BuchungModus = 'brutto' | 'netto'
 export type UvaZeitraumModus = 'monatlich' | 'quartalsweise'
 
@@ -49,6 +63,7 @@ export function typLabel(typ: string | null | undefined): string {
   if (typ === 'einnahme') return 'Einnahme'
   if (typ === 'ausgabe')  return 'Ausgabe'
   if (typ === 'beides')   return 'Beides'
+  if (typ === 'neutral')  return 'Erfolgsneutral'
   return typ ?? '–'
 }
 
@@ -56,6 +71,7 @@ export function typLabel(typ: string | null | undefined): string {
 export function typPillKlasse(typ: string | null | undefined): string {
   if (typ === 'einnahme') return 'pill bg-hs-ok-bg text-hs-ok-fg'
   if (typ === 'ausgabe')  return 'pill bg-hs-bg text-hs-text-1 border border-hs-line'
+  if (typ === 'neutral')  return 'pill bg-hs-warn-bg text-hs-warn-fg'
   return 'pill bg-hs-blue-50 text-hs-blue-700'
 }
 

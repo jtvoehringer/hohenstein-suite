@@ -109,10 +109,10 @@ export async function ladeReport(tenantId: string, jahrParam?: number): Promise<
     ladeKontenMitSaldo(supabase, tenantId, true),
     ladeAnlagen(supabase, tenantId),
     alleZeilen(() => q('ea_transaktionen')
-      .select('id, typ, datum, betrag_netto, ust_betrag, betrag_brutto, betrag_abzugsfaehig, abzugsfaehig_pct, kategorie_id, anlage_id')
+      .select('id, typ, datum, betrag_netto, ust_betrag, betrag_brutto, betrag_abzugsfaehig, abzugsfaehig_pct, kategorie_id, anlage_id, erfolgsneutral')
       .eq('tenant_id', tenantId).gte('datum', von).lte('datum', bis).order('datum').order('id')),
     alleZeilen(() => q('ea_transaktionen')
-      .select('id, typ, betrag_netto, kategorie_id, anlage_id')
+      .select('id, typ, betrag_netto, kategorie_id, anlage_id, erfolgsneutral')
       .eq('tenant_id', tenantId).gte('datum', vjVon).lte('datum', vjBis).order('id')),
     q('ea_kategorien').select('id, name, konto_nr, typ, sortierung').eq('tenant_id', tenantId),
     alleZeilen(() => q('belege')
@@ -130,9 +130,11 @@ export async function ladeReport(tenantId: string, jahrParam?: number): Promise<
   const kategorien = new Map<string, { name: string; konto_nr: number | null; sortierung: number }>()
   for (const k of (katRaw ?? []) as R[]) kategorien.set(k.id, { name: k.name, konto_nr: k.konto_nr ?? null, sortierung: Number(k.sortierung ?? 0) })
 
-  // AfA-Buchungen (anlage_id) getrennt halten – zahlungswirksame Sicht ohne sie
-  const txAlle = (txRaw ?? []) as R[]
-  const vjAlle = (vjRaw ?? []) as R[]
+  // AfA-Buchungen (anlage_id) getrennt halten – zahlungswirksame Sicht ohne sie.
+  // Erfolgsneutrale Buchungen (Einlagen/Entnahmen) zählen nie zu Einnahmen/Aufwendungen/USt;
+  // sie wirken nur auf die Kontensalden (Liquidität).
+  const txAlle = ((txRaw ?? []) as R[]).filter(t => !t.erfolgsneutral)
+  const vjAlle = ((vjRaw ?? []) as R[]).filter(t => !t.erfolgsneutral)
   const tx = txAlle.filter(t => !t.anlage_id)
   const vj = vjAlle.filter(t => !t.anlage_id)
   const afaGebucht = r2(txAlle.filter(t => t.anlage_id && t.typ === 'ausgabe').reduce((s, t) => s + Number(t.betrag_netto ?? 0), 0))
