@@ -7,6 +7,7 @@ import { fmtDatumZeit, fmtEuroMitZeichen } from '@/lib/format'
 import { ladeEaEinstellungen, ladeFirmen, ladeKategorien, ladeKonten } from '@/lib/ea/server'
 import { IMPORT_QUELLEN } from '@/lib/ea/types'
 import BuchungForm from '@/components/ea/BuchungForm'
+import type { BuchungBelegInfo } from '@/components/ea/BuchungBelege'
 import ConfirmDeleteForm from '@/components/ui/ConfirmDeleteForm'
 import { aktualisiereBuchung, loescheBuchung } from '../actions'
 
@@ -24,7 +25,7 @@ export default async function BuchungBearbeitenPage({ params }: { params: Promis
   const writeOk  = canWrite(membership.role)
 
   const { data: raw } = await (supabase.from('ea_transaktionen') as any)
-    .select('id, typ, datum, beschreibung, kategorie_id, firma_id, konto_id, betrag_netto, ust_satz, ust_betrag, betrag_brutto, abzugsfaehig_pct, belegnummer, is_locked, abgeglichen, import_quelle, notizen, erstellt_am, aktualisiert_am, ea_belege(id, dateiname)')
+    .select('id, typ, datum, beschreibung, kategorie_id, firma_id, konto_id, betrag_netto, ust_satz, ust_betrag, betrag_brutto, abzugsfaehig_pct, belegnummer, is_locked, abgeglichen, import_quelle, notizen, erstellt_am, aktualisiert_am, ea_belege(id, dateiname, dateityp, storage_pfad, hochgeladen_am)')
     .eq('id', id).eq('tenant_id', tenantId).maybeSingle()
   if (!raw) notFound()
   const b = raw as R
@@ -49,7 +50,16 @@ export default async function BuchungBearbeitenPage({ params }: { params: Promis
     if (res.ok) redirect('/buchhaltung')
   }
 
-  const belege = (b.ea_belege ?? []) as R[]
+  const belegeRaw = ((b.ea_belege ?? []) as R[])
+    .sort((x, y) => String(x.hochgeladen_am).localeCompare(String(y.hochgeladen_am)))
+  // Signierte Links (1 h) zum Öffnen und Herunterladen
+  const belege: BuchungBelegInfo[] = await Promise.all(belegeRaw.map(async bl => {
+    const [ansicht, download] = await Promise.all([
+      supabase.storage.from('ea-belege').createSignedUrl(bl.storage_pfad, 3600),
+      supabase.storage.from('ea-belege').createSignedUrl(bl.storage_pfad, 3600, { download: bl.dateiname }),
+    ])
+    return { id: bl.id, dateiname: bl.dateiname, dateityp: bl.dateityp, url: ansicht.data?.signedUrl ?? null, downloadUrl: download.data?.signedUrl ?? null }
+  }))
 
   return (
     <div className="max-w-2xl mx-auto space-y-4">
@@ -76,12 +86,14 @@ export default async function BuchungBearbeitenPage({ params }: { params: Promis
         </div>
       </div>
 
-      {belege.length > 0 && (
+      {!writeOk && belege.length > 0 && (
         <div className="card !p-3 flex flex-wrap items-center gap-2 text-sm">
           <Paperclip size={16} strokeWidth={1.75} className="text-hs-text-2" />
           <span className="text-hs-text-2">Beleg:</span>
           {belege.map(bl => (
-            <Link key={bl.id} href={`/buchhaltung/belege/${bl.id}`} className="text-hs-blue-700 hover:underline">{bl.dateiname}</Link>
+            bl.url
+              ? <a key={bl.id} href={bl.url} target="_blank" rel="noopener noreferrer" className="text-hs-blue-700 hover:underline">{bl.dateiname}</a>
+              : <span key={bl.id}>{bl.dateiname}</span>
           ))}
         </div>
       )}
@@ -103,6 +115,9 @@ export default async function BuchungBearbeitenPage({ params }: { params: Promis
           submitLabel="Änderungen speichern"
           erfolgHref={`/buchhaltung?jahr=${String(b.datum).slice(0, 4)}&id=${b.id}`}
           onSubmit={speichern}
+          belegAnhang
+          transaktionId={b.id}
+          belege={belege}
         />
       ) : (
         <div className="card text-sm text-hs-text-2">Du hast nur Leserechte – Buchungen können nicht bearbeitet werden.</div>

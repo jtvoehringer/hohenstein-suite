@@ -6,6 +6,8 @@
 // 'erkannt'). Ohne API-Key: status 'erkannt' mit leeren Daten + Hinweis.
 // Schlägt die Erkennung fehl: status 'fehler' + fehler_details. Der Upload
 // selbst darf nie an der KI scheitern.
+// Mit Formularfeld `transaktion_id`: Beleg wird ohne Erkennung direkt an diese
+// Buchung gehängt (Upload im Buchungsformular „Neue Buchung / bearbeiten“).
 
 import { alleZeilen } from '@/lib/supabase/alleZeilen'
 import { NextRequest, NextResponse } from 'next/server'
@@ -80,6 +82,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Nicht unterstütztes Dateiformat – bitte PDF, JPEG, PNG oder WebP.' }, { status: 415 })
   }
 
+  // Optional: direkt an eine bestehende Buchung anhängen (Buchungsformular) –
+  // dann ohne KI-Erkennung, Beleg gilt sofort als verbucht.
+  const transaktionIdRaw = formData.get('transaktion_id')
+  const transaktionId = typeof transaktionIdRaw === 'string' && transaktionIdRaw.trim() ? transaktionIdRaw.trim() : null
+  if (transaktionId) {
+    const { data: tx } = await (supabase.from('ea_transaktionen') as any)
+      .select('id').eq('id', transaktionId).eq('tenant_id', tenantId).maybeSingle()
+    if (!tx) return NextResponse.json({ error: 'Buchung nicht gefunden' }, { status: 404 })
+  }
+
   const sicherName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'beleg'
   const storagePfad = `${tenantId}/${Date.now()}-${sicherName}`
   const bytes = Buffer.from(await file.arrayBuffer())
@@ -93,7 +105,9 @@ export async function POST(req: NextRequest) {
   let fehlerDetails: string | null = null
   let status: 'erkannt' | 'fehler' = 'erkannt'
 
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (transaktionId) {
+    erkannteDaten = null
+  } else if (!process.env.ANTHROPIC_API_KEY) {
     erkannteDaten = { hinweis: 'Erkennung nicht konfiguriert – bitte die Buchungsdaten manuell erfassen.', konfidenz: null }
   } else {
     try {
@@ -179,7 +193,9 @@ export async function POST(req: NextRequest) {
       dateityp:        mimeType,
       groesse_bytes:   file.size,
       storage_pfad:    storagePfad,
-      status,
+      status:          transaktionId ? 'verbucht' : status,
+      ea_transaktion_id: transaktionId,
+      verbucht_am:     transaktionId ? new Date().toISOString() : null,
       erkannte_daten:  erkannteDaten,
       fehler_details:  fehlerDetails,
       hochgeladen_von: user.id,
