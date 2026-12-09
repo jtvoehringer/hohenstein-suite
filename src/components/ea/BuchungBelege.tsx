@@ -4,6 +4,8 @@
 // Bestehende Buchung: Datei wird sofort hochgeladen und verknüpft (ea_belege,
 // status 'verbucht'). Neue Buchung: Dateien werden vorgemerkt und nach dem
 // Speichern über ladeBelegeHoch() an die neue Buchung gehängt.
+// Ebenso für Eingangsrechnungen (ea_belege.eingangsrechnung_id): beim Bezahlen wandert
+// der Beleg an die entstehende E&A-Ausgabe.
 
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -24,14 +26,17 @@ export function pruefeBelegDatei(f: File): string | null {
   return null
 }
 
-/** Lädt Dateien hoch und verknüpft sie mit der Buchung. Liefert Fehlermeldungen (leer = alles ok). */
-export async function ladeBelegeHoch(transaktionId: string, files: File[]): Promise<string[]> {
+export type BelegZiel = { transaktion_id?: string; eingangsrechnung_id?: string }
+
+/** Lädt Dateien hoch und verknüpft sie mit Buchung bzw. Eingangsrechnung. Liefert Fehlermeldungen (leer = alles ok). */
+export async function ladeBelegeHoch(ziel: BelegZiel, files: File[]): Promise<string[]> {
   const probleme: string[] = []
   for (const file of files) {
     try {
       const fd = new FormData()
       fd.append('file', file)
-      fd.append('transaktion_id', transaktionId)
+      if (ziel.transaktion_id) fd.append('transaktion_id', ziel.transaktion_id)
+      if (ziel.eingangsrechnung_id) fd.append('eingangsrechnung_id', ziel.eingangsrechnung_id)
       const res = await fetch('/api/buchhaltung/belege', { method: 'POST', body: fd })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) probleme.push(`${file.name}: ${json.error ?? 'Upload fehlgeschlagen'}`)
@@ -45,13 +50,15 @@ export async function ladeBelegeHoch(transaktionId: string, files: File[]): Prom
 type Props = {
   /** Bestehende Buchung → sofortiger Upload; ohne → Vormerken (vorgemerkt/onVorgemerkt) */
   transaktionId?: string
+  /** Bestehende Eingangsrechnung → sofortiger Upload */
+  eingangsrechnungId?: string
   vorhanden?: BuchungBelegInfo[]
   vorgemerkt?: File[]
   onVorgemerkt?: (files: File[]) => void
   disabled?: boolean
 }
 
-export default function BuchungBelege({ transaktionId, vorhanden = [], vorgemerkt = [], onVorgemerkt, disabled = false }: Props) {
+export default function BuchungBelege({ transaktionId, eingangsrechnungId, vorhanden = [], vorgemerkt = [], onVorgemerkt, disabled = false }: Props) {
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
   const [laeuft, setLaeuft] = useState(false)
@@ -64,10 +71,11 @@ export default function BuchungBelege({ transaktionId, vorhanden = [], vorgemerk
     const probleme: string[] = []
     const ok = files.filter(f => { const p = pruefeBelegDatei(f); if (p) probleme.push(p); return !p })
     if (inputRef.current) inputRef.current.value = ''
-    if (transaktionId) {
+    const ziel: BelegZiel | null = transaktionId ? { transaktion_id: transaktionId } : eingangsrechnungId ? { eingangsrechnung_id: eingangsrechnungId } : null
+    if (ziel) {
       if (ok.length > 0) {
         setLaeuft(true)
-        probleme.push(...await ladeBelegeHoch(transaktionId, ok))
+        probleme.push(...await ladeBelegeHoch(ziel, ok))
         setLaeuft(false)
         router.refresh()
       }

@@ -38,6 +38,19 @@ export default async function AnlagenPage({ searchParams }: { searchParams: Prom
     (supabase.from('ea_kategorien') as R).select('id').eq('tenant_id', tenantId).eq('name', 'Abschreibung (AfA)').limit(1).maybeSingle(),
     (supabase.from('ea_monatsabschluss') as R).select('id').eq('tenant_id', tenantId).eq('jahr', jahr).eq('monat', 12).limit(1).maybeSingle(),
   ])
+  // Anhänge: eigene Dateien je Anlage (Datencenter) + Belege der verknüpften Anschaffungsbuchung
+  const txIds = anlagen.map(a => a.transaktion_id).filter((x): x is string => !!x)
+  const [{ data: anhRaw }, { data: txBelegeRaw }] = await Promise.all([
+    (supabase.from('ablage_dateien') as R).select('id, anlage_id, dateiname, dateityp').eq('tenant_id', tenantId).not('anlage_id', 'is', null).order('erstellt_am'),
+    txIds.length > 0
+      ? (supabase.from('ea_belege') as R).select('id, ea_transaktion_id, dateiname').eq('tenant_id', tenantId).in('ea_transaktion_id', txIds)
+      : Promise.resolve({ data: [] }),
+  ])
+  const anhaenge: Record<string, { id: string; dateiname: string; dateityp: string | null }[]> = {}
+  for (const d of (anhRaw ?? []) as R[]) (anhaenge[d.anlage_id] ??= []).push({ id: d.id, dateiname: d.dateiname, dateityp: d.dateityp ?? null })
+  const buchungsBelege: Record<string, { id: string; dateiname: string }[]> = {}
+  for (const b of (txBelegeRaw ?? []) as R[]) (buchungsBelege[b.ea_transaktion_id] ??= []).push({ id: b.id, dateiname: b.dateiname })
+
   const afaBuchungen: AfaBuchungRoh[] = ((afaRaw ?? []) as R[]).map(b => ({ id: b.id, anlage_id: b.anlage_id, betrag_netto: Number(b.betrag_netto), datum: b.datum, is_locked: !!b.is_locked }))
   const afaStatus = afaBuchungsStatus(anlagen, jahr, afaBuchungen)
   const spiegel = anlagenspiegel(anlagen, jahr)
@@ -69,6 +82,8 @@ export default async function AnlagenPage({ searchParams }: { searchParams: Prom
         dezemberGesperrt={!!dezember}
         vorbelegungBuchungId={buchungParam ?? null}
         writeOk={canWrite(membership.role)}
+        anhaenge={anhaenge}
+        buchungsBelege={buchungsBelege}
       />
     </div>
   )

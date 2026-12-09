@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Banknote, Pencil, Plus, RotateCcw, Trash2, Ban, ExternalLink } from 'lucide-react'
+import { Banknote, Pencil, Plus, RotateCcw, Trash2, Ban, ExternalLink, Paperclip } from 'lucide-react'
+import BuchungBelege, { ladeBelegeHoch } from '@/components/ea/BuchungBelege'
 import Modal from '@/components/crm/Modal'
 import KundenSuche from '@/components/crm/KundenSuche'
 import { fmtDatum, fmtEuroMitZeichen, heuteIso } from '@/lib/format'
@@ -52,6 +53,7 @@ export default function VerbindlichkeitenClient({ rows, filter, kategorien, kont
   const [form, setForm] = useState<FormState | null>(null)
   const [bruttoEingabe, setBruttoEingabe] = useState(true)
   const [bruttoText, setBruttoText] = useState('')
+  const [belegDateien, setBelegDateien] = useState<File[]>([])
   const [zahlung, setZahlung] = useState<{ row: EingangsrechnungRow; datum: string; art: ZahlungArt; konto_id: string } | null>(null)
 
   const firmenItems = useMemo(() => firmen.map(f => ({ id: f.id, label: f.name, sub: [f.lieferant ? 'Lieferant' : null, f.ort].filter(Boolean).join(' · ') || null })), [firmen])
@@ -67,8 +69,27 @@ export default function VerbindlichkeitenClient({ rows, filter, kategorien, kont
     })
   }
 
+  /** Anlegen/Speichern; bei neuer Eingangsrechnung danach vorgemerkte Belege hochladen */
+  function speichernMitBelegen(f: FormState) {
+    const { id, ...input } = f
+    setFehler(null); setMeldung(null)
+    startTransition(async () => {
+      const res = await speichereEingangsrechnung(input, id)
+      if (!res.ok) { setFehler(res.error ?? 'Fehler'); return }
+      const neueId = res.data?.id
+      let hinweis = ''
+      if (!id && neueId && belegDateien.length > 0) {
+        const probleme = await ladeBelegeHoch({ eingangsrechnung_id: neueId }, belegDateien)
+        if (probleme.length > 0) hinweis = ` Nicht alle Belege konnten angehängt werden: ${probleme.join(' · ')}`
+      }
+      setBelegDateien([])
+      setForm(null); setMeldung((id ? 'Eingangsrechnung gespeichert.' : 'Eingangsrechnung erfasst.') + hinweis)
+      router.refresh()
+    })
+  }
+
   function oeffneNeu() {
-    setFehler(null); setBruttoEingabe(true); setBruttoText('')
+    setFehler(null); setBruttoEingabe(true); setBruttoText(''); setBelegDateien([])
     setForm(leer(heute))
   }
   function oeffneBearbeiten(r: EingangsrechnungRow) {
@@ -152,6 +173,16 @@ export default function VerbindlichkeitenClient({ rows, filter, kategorien, kont
                       <td className="px-4 py-2.5 font-medium max-w-[220px] truncate">{r.lieferant}</td>
                       <td className="px-4 py-2.5 max-w-[260px]">
                         <span className="block truncate">{r.beschreibung}</span>
+                        {(r.belege ?? []).length > 0 && (
+                          <span className="flex flex-wrap gap-x-2">
+                            {(r.belege ?? []).map(b => (
+                              <a key={b.id} href={`/api/buchhaltung/belege/${b.id}`} target="_blank" rel="noopener" title={b.dateiname}
+                                className="inline-flex items-center gap-0.5 text-[11px] text-hs-blue-700 hover:underline max-w-[200px]">
+                                <Paperclip size={11} strokeWidth={1.75} className="shrink-0" /><span className="truncate">{b.dateiname}</span>
+                              </a>
+                            ))}
+                          </span>
+                        )}
                         {katName(r.kategorie_id) && <span className="block text-[11px] text-hs-tertiary truncate">{katName(r.kategorie_id)}</span>}
                       </td>
                       <td className="px-4 py-2.5 font-mono text-[12.5px] text-hs-text-2 hidden md:table-cell">{r.rechnungsnummer ?? '–'}</td>
@@ -227,7 +258,7 @@ export default function VerbindlichkeitenClient({ rows, filter, kategorien, kont
       <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? 'Eingangsrechnung bearbeiten' : 'Eingangsrechnung erfassen'}
         subtitle="Lieferantenrechnung mit Fälligkeit – die E&A-Ausgabe entsteht erst beim Bezahlen." width="max-w-2xl">
         {form && (
-          <form className="space-y-3" onSubmit={e => { e.preventDefault(); const { id, ...input } = form; run(() => speichereEingangsrechnung(input, id), id ? 'Eingangsrechnung gespeichert.' : 'Eingangsrechnung erfasst.') }}>
+          <form className="space-y-3" onSubmit={e => { e.preventDefault(); speichernMitBelegen(form) }}>
             {fehler && <div className="rounded-lg border border-hs-err/40 bg-hs-err-bg text-hs-err-fg text-sm px-3 py-2">{fehler}</div>}
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
@@ -299,6 +330,16 @@ export default function VerbindlichkeitenClient({ rows, filter, kategorien, kont
               <div className="sm:col-span-2">
                 <label className="form-label" htmlFor="er-notiz">Notiz</label>
                 <textarea id="er-notiz" className="input" rows={2} value={form.notizen ?? ''} onChange={e => set('notizen', e.target.value || null)} />
+              </div>
+              <div className="sm:col-span-2">
+                <BuchungBelege
+                  eingangsrechnungId={form.id}
+                  vorhanden={(rows.find(r => r.id === form.id)?.belege ?? []).map(b => ({ ...b, url: `/api/buchhaltung/belege/${b.id}`, downloadUrl: `/api/buchhaltung/belege/${b.id}?download=1` }))}
+                  vorgemerkt={belegDateien}
+                  onVorgemerkt={setBelegDateien}
+                  disabled={pending}
+                />
+                <p className="text-xs text-hs-text-2 mt-1">Beim Bezahlen wird der Beleg automatisch an die E&amp;A-Ausgabe gehängt.</p>
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-1">

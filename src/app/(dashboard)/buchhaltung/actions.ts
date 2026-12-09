@@ -247,7 +247,7 @@ export type DauerauftragInput = {
   notizen: string | null
 }
 
-export async function speichereDauerauftrag(input: DauerauftragInput, id?: string): Promise<ActionResult> {
+export async function speichereDauerauftrag(input: DauerauftragInput, id?: string): Promise<ActionResult<{ id: string }>> {
   const { supabase, tenantId, role } = await getCtx()
   if (!canWrite(role)) return { ok: false, error: KEIN_SCHREIBRECHT }
   const beschreibung = (input.beschreibung ?? '').trim()
@@ -267,12 +267,12 @@ export async function speichereDauerauftrag(input: DauerauftragInput, id?: strin
     intervall: input.intervall, tag_im_monat: tag, naechste_faelligkeit: input.naechste_faelligkeit,
     notizen: input.notizen?.trim() || null,
   }
-  const { error } = id
-    ? await (supabase.from('ea_dauerauftraege') as any).update(werte).eq('id', id).eq('tenant_id', tenantId)
-    : await (supabase.from('ea_dauerauftraege') as any).insert({ ...werte, tenant_id: tenantId, aktiv: true })
+  const { data, error } = id
+    ? await (supabase.from('ea_dauerauftraege') as any).update(werte).eq('id', id).eq('tenant_id', tenantId).select('id').single()
+    : await (supabase.from('ea_dauerauftraege') as any).insert({ ...werte, tenant_id: tenantId, aktiv: true }).select('id').single()
   if (error) return { ok: false, error: (error as R).message }
   revalidatePath('/buchhaltung/dauerauftraege')
-  return { ok: true }
+  return { ok: true, data: { id: (data as R).id } }
 }
 
 export async function setzeDauerauftragAktiv(id: string, aktiv: boolean): Promise<ActionResult> {

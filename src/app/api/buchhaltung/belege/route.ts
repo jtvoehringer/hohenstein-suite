@@ -85,7 +85,16 @@ export async function POST(req: NextRequest) {
   // Optional: direkt an eine bestehende Buchung anhängen (Buchungsformular) –
   // dann ohne KI-Erkennung, Beleg gilt sofort als verbucht.
   const transaktionIdRaw = formData.get('transaktion_id')
-  const transaktionId = typeof transaktionIdRaw === 'string' && transaktionIdRaw.trim() ? transaktionIdRaw.trim() : null
+  let transaktionId = typeof transaktionIdRaw === 'string' && transaktionIdRaw.trim() ? transaktionIdRaw.trim() : null
+  // Optional: an eine Eingangsrechnung hängen – ist sie schon bezahlt, gleich an deren E&A-Ausgabe
+  const erIdRaw = formData.get('eingangsrechnung_id')
+  const eingangsrechnungId = typeof erIdRaw === 'string' && erIdRaw.trim() ? erIdRaw.trim() : null
+  if (eingangsrechnungId) {
+    const { data: er } = await (supabase.from('eingangsrechnungen') as any)
+      .select('id, status, ea_transaktion_id').eq('id', eingangsrechnungId).eq('tenant_id', tenantId).maybeSingle()
+    if (!er) return NextResponse.json({ error: 'Eingangsrechnung nicht gefunden' }, { status: 404 })
+    if ((er as R).status === 'bezahlt' && (er as R).ea_transaktion_id) transaktionId = (er as R).ea_transaktion_id
+  }
   if (transaktionId) {
     const { data: tx } = await (supabase.from('ea_transaktionen') as any)
       .select('id').eq('id', transaktionId).eq('tenant_id', tenantId).maybeSingle()
@@ -105,7 +114,7 @@ export async function POST(req: NextRequest) {
   let fehlerDetails: string | null = null
   let status: 'erkannt' | 'fehler' = 'erkannt'
 
-  if (transaktionId) {
+  if (transaktionId || eingangsrechnungId) {
     erkannteDaten = null
   } else if (!process.env.ANTHROPIC_API_KEY) {
     erkannteDaten = { hinweis: 'Erkennung nicht konfiguriert – bitte die Buchungsdaten manuell erfassen.', konfidenz: null }
@@ -195,6 +204,7 @@ export async function POST(req: NextRequest) {
       storage_pfad:    storagePfad,
       status:          transaktionId ? 'verbucht' : status,
       ea_transaktion_id: transaktionId,
+      eingangsrechnung_id: eingangsrechnungId,
       verbucht_am:     transaktionId ? new Date().toISOString() : null,
       erkannte_daten:  erkannteDaten,
       fehler_details:  fehlerDetails,

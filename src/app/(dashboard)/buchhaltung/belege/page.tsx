@@ -23,12 +23,13 @@ export default async function BelegePage() {
   const kiAktiv  = !!process.env.ANTHROPIC_API_KEY
 
   const { data: belegeRaw } = await (supabase.from('ea_belege') as any)
-    .select('id, dateiname, dateityp, groesse_bytes, status, erkannte_daten, fehler_details, hochgeladen_am, verbucht_am, ea_transaktion_id, ea_transaktionen(id, typ, beschreibung, betrag_brutto, datum)')
+    .select('id, dateiname, dateityp, groesse_bytes, status, erkannte_daten, fehler_details, hochgeladen_am, verbucht_am, ea_transaktion_id, eingangsrechnung_id, ea_transaktionen(id, typ, beschreibung, betrag_brutto, datum)')
     .eq('tenant_id', tenantId)
     .order('hochgeladen_am', { ascending: false })
     .limit(200)
   const belege   = (belegeRaw ?? []) as R[]
-  const offen    = belege.filter(b => b.status !== 'verbucht')
+  // Anhänge offener Eingangsrechnungen werden erst beim Bezahlen verbucht – nicht in „Zu verbuchen“
+  const offen    = belege.filter(b => b.status !== 'verbucht' && !b.eingangsrechnung_id)
   const verbucht = belege.filter(b => b.status === 'verbucht').slice(0, 30)
 
   function BelegZeile({ b }: { b: R }) {

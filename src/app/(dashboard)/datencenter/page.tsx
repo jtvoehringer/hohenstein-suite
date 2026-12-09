@@ -22,7 +22,7 @@ export default async function DatencenterPage() {
       .select('id, parent_id, name')
       .eq('tenant_id', tenantId).order('name').order('id')),
     alleZeilen(() => (supabase.from('ablage_dateien') as any)
-      .select('id, ordner_id, firma_id, kontakt_id, aufgabe_id, dateiname, dateityp, groesse_bytes, erstellt_am, firmen:firma_id(name), kontakte:kontakt_id(vorname, nachname), aufgaben:aufgabe_id(titel)')
+      .select('id, ordner_id, firma_id, kontakt_id, aufgabe_id, dateiname, dateityp, groesse_bytes, erstellt_am, firmen:firma_id(name), kontakte:kontakt_id(vorname, nachname), aufgaben:aufgabe_id(titel), beleg_id, anlage_id, dauerauftrag_id, belege:beleg_id(belegart, nummer, empf_name), anlagen:anlage_id(bezeichnung), ea_dauerauftraege:dauerauftrag_id(beschreibung)')
       .eq('tenant_id', tenantId).order('dateiname').order('id')),
   ])
 
@@ -34,9 +34,13 @@ export default async function DatencenterPage() {
     dateiname: d.dateiname, dateityp: d.dateityp ?? null,
     groesse_bytes: d.groesse_bytes == null ? null : Number(d.groesse_bytes),
     erstellt_am: d.erstellt_am,
+    weiterer_anhang: !!(d.beleg_id || d.anlage_id || d.dauerauftrag_id),
     verknuepfung: (d.firmen as R | null)?.name
       ?? (d.kontakte ? [((d.kontakte as R).vorname ?? ''), (d.kontakte as R).nachname].filter(Boolean).join(' ') : null)
-      ?? ((d.aufgaben as R | null)?.titel ? `Aufgabe: ${(d.aufgaben as R).titel}` : null),
+      ?? ((d.aufgaben as R | null)?.titel ? `Aufgabe: ${(d.aufgaben as R).titel}` : null)
+      ?? (d.belege ? `${(d.belege as R).belegart === 'angebot' ? 'Angebot' : (d.belege as R).belegart === 'gutschrift' ? 'Gutschrift' : 'Rechnung'} ${(d.belege as R).nummer ?? '(Entwurf)'} · ${(d.belege as R).empf_name ?? ''}` : null)
+      ?? ((d.anlagen as R | null)?.bezeichnung ? `Anlage: ${(d.anlagen as R).bezeichnung}` : null)
+      ?? ((d.ea_dauerauftraege as R | null)?.beschreibung ? `Dauerauftrag: ${(d.ea_dauerauftraege as R).beschreibung}` : null),
   }))
 
   return <DatencenterClient ordner={ordner} dateien={dateien} writeOk={writeOk} />

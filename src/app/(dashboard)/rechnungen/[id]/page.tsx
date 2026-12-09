@@ -12,6 +12,7 @@ import { belegartLabel, istUeberfaellig, tageDifferenz } from '@/lib/rechnungen/
 import BelegVorschau from '@/components/rechnungen/BelegVorschau'
 import BelegAktionen from '@/components/rechnungen/BelegAktionen'
 import StatusPill from '@/components/rechnungen/StatusPill'
+import DateienKarte, { type KarteDatei } from '@/components/crm/DateienKarte'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,7 +41,7 @@ export default async function BelegDetailPage({ params }: { params: Promise<{ id
   if (!geladen) notFound()
   const { beleg, positionen } = geladen
 
-  const [absender, kundennummer, zahlungen, konten, verbindung, { data: quelleRaw }, { data: folgeRaw }] = await Promise.all([
+  const [absender, kundennummer, zahlungen, konten, verbindung, { data: quelleRaw }, { data: folgeRaw }, { data: anhRaw }] = await Promise.all([
     ladeAbsender(supabase, tenantId),
     ladeKundennummer(supabase, tenantId, beleg.firma_id, beleg.kontakt_id),
     ladeZahlungen(supabase, tenantId, id),
@@ -50,7 +51,9 @@ export default async function BelegDetailPage({ params }: { params: Promise<{ id
       ? (supabase.from('belege') as any).select('id, belegart, nummer, status').eq('id', beleg.quelle_beleg_id).eq('tenant_id', tenantId).maybeSingle()
       : Promise.resolve({ data: null }),
     (supabase.from('belege') as any).select('id, belegart, nummer, status').eq('quelle_beleg_id', id).eq('tenant_id', tenantId).order('erstellt_am'),
+    (supabase.from('ablage_dateien') as any).select('id, dateiname, dateityp, groesse_bytes, erstellt_am').eq('beleg_id', id).eq('tenant_id', tenantId).order('erstellt_am'),
   ])
+  const anhaenge = (anhRaw ?? []) as KarteDatei[]
   const quelle = quelleRaw as R | null
   const folge = (folgeRaw ?? []) as R[]
   const emailKonto = !!(verbindung?.row?.smtp_host && verbindung?.row?.smtp_user && verbindung?.row?.smtp_pass_enc)
@@ -104,7 +107,10 @@ export default async function BelegDetailPage({ params }: { params: Promise<{ id
 
       <div className="grid lg:grid-cols-[1fr_320px] gap-5 items-start">
         <BelegVorschau beleg={beleg} positionen={positionen} absender={absender} kundennummer={kundennummer} />
-        <BelegAktionen beleg={beleg} zahlungen={zahlungen} konten={konten} writeOk={writeOk} emailKonto={emailKonto} absenderName={absender.name} />
+        <div className="space-y-4">
+          <BelegAktionen beleg={beleg} zahlungen={zahlungen} konten={konten} writeOk={writeOk} emailKonto={emailKonto} absenderName={absender.name} />
+          <DateienKarte titel="Anhänge (PDF)" dateien={anhaenge} belegId={beleg.id} writeOk={writeOk} />
+        </div>
       </div>
     </div>
   )

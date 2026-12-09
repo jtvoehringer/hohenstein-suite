@@ -134,7 +134,7 @@ export default function BuchungForm({
       const id = (res as { ok: true; data?: { id: string } }).data?.id
       // Vorgemerkte Belege an die neue Buchung hängen; bei Fehlern zur Buchung, damit erneut angehängt werden kann
       if (belegAnhang && !transaktionId && id && belegDateien.length > 0) {
-        const probleme = await ladeBelegeHoch(id, belegDateien)
+        const probleme = await ladeBelegeHoch({ transaktion_id: id }, belegDateien)
         if (probleme.length > 0) {
           window.alert(`Buchung gespeichert, aber nicht alle Belege konnten angehängt werden:\n${probleme.join('\n')}`)
           router.push(`/buchhaltung/${id}`); router.refresh(); return

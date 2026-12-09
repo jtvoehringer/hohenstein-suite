@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Plus, Pencil, Trash2, Check, X, Landmark, CalendarCheck, RotateCcw, Link2 } from 'lucide-react'
+import { Plus, Pencil, Trash2, Check, X, Landmark, CalendarCheck, RotateCcw, Link2, Paperclip } from 'lucide-react'
+import AnhangFeld, { ladeAnhaengeHoch, type AnhangDatei } from '@/components/ui/AnhangFeld'
 import { fmtEuro, fmtDatum } from '@/lib/format'
 import {
   ANLAGE_GRUPPEN, AFA_METHODEN, afaImJahr, afaSatzProzent, buchwertEndeJahr, gruppeLabel, methodeLabel,
@@ -41,7 +42,7 @@ const AFA_STATUS: Record<string, { label: string; cls: string }> = {
 const dez = (s: string) => Number(String(s).replace(/\./g, '').replace(',', '.'))
 
 export default function AnlagenClient({
-  anlagen, jahr, heute, spiegel, kandidaten, afaStatus, afaKategorieVorhanden, dezemberGesperrt, vorbelegungBuchungId, writeOk,
+  anlagen, jahr, heute, spiegel, kandidaten, afaStatus, afaKategorieVorhanden, dezemberGesperrt, vorbelegungBuchungId, writeOk, anhaenge = {}, buchungsBelege = {},
 }: {
   anlagen: AnlageRow[]
   jahr: number
@@ -55,6 +56,10 @@ export default function AnlagenClient({
   /** ?buchung=<id>: Formular mit dieser Anschaffungsbuchung vorbelegt öffnen */
   vorbelegungBuchungId: string | null
   writeOk: boolean
+  /** Dateien je Anlage (Datencenter-Ablage, anlage_id) */
+  anhaenge?: Record<string, AnhangDatei[]>
+  /** Belege der verknüpften Anschaffungsbuchung je Buchungs-ID */
+  buchungsBelege?: Record<string, { id: string; dateiname: string }[]>
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -62,6 +67,7 @@ export default function AnlagenClient({
   const [fehler, setFehler] = useState<string | null>(null)
   const [afaFehler, setAfaFehler] = useState<string | null>(null)
   const [zeigeAbgaenge, setZeigeAbgaenge] = useState(false)
+  const [anhangDateien, setAnhangDateien] = useState<File[]>([])
   const [alleAfaZeilen, setAlleAfaZeilen] = useState(false)
   const laufend = jahr >= Number(heute.slice(0, 4))
 
@@ -85,7 +91,7 @@ export default function AnlagenClient({
       methode: 'linear', degressiv_satz: '30', restwert: '0', abgang_datum: '', abgang_erloes: '', transaktion_id: '', lieferant: '', belegnummer: '', notizen: '' }
   }
   function neu(buchung?: BuchungsKandidat) {
-    setFehler(null)
+    setFehler(null); setAnhangDateien([])
     const f = leeresFormular()
     if (buchung) uebernimmBuchung(f, buchung)
     setForm(f)
@@ -139,6 +145,13 @@ export default function AnlagenClient({
     startTransition(async () => {
       const res = await speichereAnlage(input, id)
       if (!res.ok) { setFehler(res.error); return }
+      // Vorgemerkte Anhänge an die neue Anlage hängen
+      const neueId = res.data?.id
+      if (!id && neueId && anhangDateien.length > 0) {
+        const probleme = await ladeAnhaengeHoch({ anlage_id: neueId }, anhangDateien)
+        setAnhangDateien([])
+        if (probleme.length > 0) window.alert(`Anlage gespeichert, aber nicht alle Anhänge konnten gespeichert werden:\n${probleme.join('\n')}`)
+      }
       setForm(null); router.refresh()
     })
   }
@@ -266,6 +279,13 @@ export default function AnlagenClient({
                       <div className="text-xs text-hs-text-2 flex items-center gap-1 flex-wrap">
                         <span>{[gruppeLabel(a.gruppe), a.lieferant, a.belegnummer].filter(Boolean).join(' · ')}</span>
                         {a.transaktion_id && <Link href={`/buchhaltung/${a.transaktion_id}`} title="Anschaffungsbuchung öffnen" className="text-hs-blue-700 hover:underline inline-flex items-center gap-0.5"><Link2 size={11} /> Buchung</Link>}
+                        {[...(anhaenge[a.id] ?? []).map(d => ({ key: d.id, href: `/api/datencenter/datei/${d.id}`, name: d.dateiname, extern: true })),
+                          ...(a.transaktion_id ? (buchungsBelege[a.transaktion_id] ?? []) : []).map(b => ({ key: b.id, href: `/buchhaltung/belege/${b.id}`, name: b.dateiname, extern: false }))]
+                          .map(x => (
+                            <a key={x.key} href={x.href} {...(x.extern ? { target: '_blank', rel: 'noopener' } : {})} title={x.name} className="text-hs-blue-700 hover:underline inline-flex items-center gap-0.5 max-w-[180px] truncate">
+                              <Paperclip size={11} strokeWidth={1.75} className="shrink-0" /><span className="truncate">{x.name}</span>
+                            </a>
+                          ))}
                       </div>
                     </td>
                     <td className="px-3 py-2 hidden md:table-cell text-hs-text-2 tabular-nums">{a.konto_nr ?? '–'}</td>
@@ -481,6 +501,25 @@ export default function AnlagenClient({
               <div className="sm:col-span-2">
                 <label className="form-label">Notizen</label>
                 <textarea value={form.notizen} onChange={set('notizen')} rows={2} className="input resize-none" />
+              </div>
+              <div className="sm:col-span-2">
+                {form.transaktion_id && (buchungsBelege[form.transaktion_id] ?? []).length > 0 && (
+                  <p className="text-xs text-hs-text-2 mb-2 flex flex-wrap items-center gap-x-2">
+                    <span>Beleg der Anschaffungsbuchung:</span>
+                    {(buchungsBelege[form.transaktion_id] ?? []).map(b => (
+                      <Link key={b.id} href={`/buchhaltung/belege/${b.id}`} className="text-hs-blue-700 hover:underline inline-flex items-center gap-0.5"><Paperclip size={11} strokeWidth={1.75} />{b.dateiname}</Link>
+                    ))}
+                  </p>
+                )}
+                <AnhangFeld
+                  id="anlage-anhang"
+                  label="Anhänge (Rechnung, Vertrag … als PDF)"
+                  ziel={form.id ? { anlage_id: form.id } : null}
+                  vorhanden={form.id ? (anhaenge[form.id] ?? []) : []}
+                  vorgemerkt={anhangDateien}
+                  onVorgemerkt={setAnhangDateien}
+                  writeOk={writeOk}
+                />
               </div>
             </div>
             {fehler && <p className="text-sm text-hs-err-fg">{fehler}</p>}
