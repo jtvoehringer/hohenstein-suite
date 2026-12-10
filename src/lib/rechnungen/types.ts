@@ -271,7 +271,8 @@ const LAENDER: Record<string, string> = {
   AT: 'Österreich', DE: 'Deutschland', CH: 'Schweiz', IT: 'Italien', SI: 'Slowenien', HU: 'Ungarn',
   CZ: 'Tschechien', SK: 'Slowakei', FR: 'Frankreich', NL: 'Niederlande', BE: 'Belgien', LU: 'Luxemburg',
   PL: 'Polen', HR: 'Kroatien', ES: 'Spanien', PT: 'Portugal', DK: 'Dänemark', SE: 'Schweden', FI: 'Finnland',
-  IE: 'Irland', GB: 'Vereinigtes Königreich', LI: 'Liechtenstein',
+  IE: 'Irland', GB: 'Vereinigtes Königreich', LI: 'Liechtenstein', NO: 'Norwegen', RO: 'Rumänien', BG: 'Bulgarien',
+  GR: 'Griechenland', EE: 'Estland', LV: 'Lettland', LT: 'Litauen', MT: 'Malta', CY: 'Zypern', US: 'USA',
 }
 export function landName(code: string | null | undefined): string {
   if (!code) return ''
