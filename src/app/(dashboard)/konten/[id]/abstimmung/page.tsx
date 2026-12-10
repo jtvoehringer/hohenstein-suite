@@ -29,13 +29,13 @@ export default async function AbstimmungPage({ params }: { params: Promise<{ id:
     (supabase.from('konten') as any)
       .select('id, name').eq('tenant_id', tenantId).eq('aktiv', true).neq('id', kontoId).order('sortierung').order('name'),
     (supabase.from('ea_transaktionen') as any)
-      .select('id, typ, betrag_brutto, datum, beschreibung, belegnummer, abgeglichen, is_locked, firmen(name)')
+      .select('id, typ, betrag_brutto, datum, beschreibung, belegnummer, abgeglichen, is_locked, erstellt_am, firmen(name)')
       .eq('tenant_id', tenantId).eq('konto_id', kontoId),
     (supabase.from('konto_umbuchungen') as any)
-      .select('id, betrag, datum, beschreibung, von_abgeglichen, nach_konto_id')
+      .select('id, betrag, datum, beschreibung, von_abgeglichen, nach_konto_id, erstellt_am')
       .eq('tenant_id', tenantId).eq('von_konto_id', kontoId),
     (supabase.from('konto_umbuchungen') as any)
-      .select('id, betrag, datum, beschreibung, nach_abgeglichen, von_konto_id')
+      .select('id, betrag, datum, beschreibung, nach_abgeglichen, von_konto_id, erstellt_am')
       .eq('tenant_id', tenantId).eq('nach_konto_id', kontoId),
   ])
 
@@ -66,7 +66,12 @@ export default async function AbstimmungPage({ params }: { params: Promise<{ id:
     })),
   ]
 
-  bewegungen.sort((a, b) => a.datum.localeCompare(b.datum) || a.beschreibung.localeCompare(b.beschreibung))
+  // Innerhalb eines Tages in der Reihenfolge der Erfassung (nicht alphabetisch) – sonst steht eine
+  // Erstattung vor ihrer Zahlung und die Zwischensalden springen
+  const erfasst = new Map<string, string>(
+    [...((txRaw ?? []) as R[]), ...((umbVonRaw ?? []) as R[]), ...((umbNachRaw ?? []) as R[])].map(z => [z.id as string, String(z.erstellt_am ?? '')]))
+  const zeit = (b: Bewegung) => erfasst.get(b.id) ?? ''
+  bewegungen.sort((a, b) => a.datum.localeCompare(b.datum) || zeit(a).localeCompare(zeit(b)) || a.id.localeCompare(b.id))
   const vorEroeffnung  = bewegungen.filter(b => b.datum <= konto.eroeffnungsdatum)
   const nachEroeffnung = bewegungen.filter(b => b.datum > konto.eroeffnungsdatum)
 
