@@ -248,7 +248,7 @@ export async function ladeReport(tenantId: string, jahrParam?: number): Promise<
   if (!verfuegbareJahre.includes(jahr)) verfuegbareJahre.push(jahr)
 
   return {
-    mandant: (tenant as R | null)?.name ?? 'Hohenstein Consulting OG',
+    mandant: (tenant as R | null)?.name ?? 'Hohenstein Partner OG',
     jahr, stichtag, istLaufendesJahr, betriebsbeginn: einst.ea_betriebsbeginn, verfuegbareJahre,
     kpi: {
       einnahmenNetto, ausgabenNetto, ausgabenAbzugsfaehig, ergebnis: r2(einnahmenNetto - ausgabenNetto),

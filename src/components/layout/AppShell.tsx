@@ -48,9 +48,9 @@ export default function AppShell({ children, userEmail, userName, role, roleLabe
         <footer className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 pt-2">
           <div className="border-t border-hs-line pt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
             <div className="flex items-center gap-4">
-              <Image src="/logos/hohenstein-farbe.png" alt="hohenstein consulting solutions" width={480} height={165}
+              <Image src="/logos/hohenstein-farbe.png" alt="Hohenstein Partner OG" width={480} height={165}
                 className="h-7 w-auto object-contain" />
-              <span className="hidden sm:inline text-[11px] text-hs-tertiary">Hohenstein Suite · internes Werkzeug der Hohenstein Consulting OG</span>
+              <span className="hidden sm:inline text-[11px] text-hs-tertiary">Hohenstein Suite · internes Werkzeug der Hohenstein Partner OG</span>
             </div>
             <div className="flex items-center gap-3 font-mono text-[10.5px] text-hs-tertiary">
               <span className="flex items-center gap-1.5">

@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     default: 'Hohenstein Suite',
     template: '%s | Hohenstein Suite',
   },
-  description: 'CRM, E&A-Rechnung und Aufgaben von Hohenstein Consulting OG',
+  description: 'CRM, E&A-Rechnung und Aufgaben von Hohenstein Partner OG',
   icons: {
     icon: [
       { url: '/favicon.svg', type: 'image/svg+xml' },

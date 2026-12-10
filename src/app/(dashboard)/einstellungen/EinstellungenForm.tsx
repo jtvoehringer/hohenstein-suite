@@ -142,8 +142,8 @@ export default function EinstellungenForm({ daten }: { daten: Einstellungen }) {
           <h2 className="text-base mb-1">Firmendaten</h2>
           <p className="text-[12.5px] text-hs-text-2 mb-4">Anzeigename in der Kopfleiste sowie Briefkopf-/UVA-Daten des Unternehmens.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Feld label="Anzeigename (Kopfleiste)" name="anzeigename" defaultValue={daten.anzeigename} placeholder="Hohenstein Consulting" />
-            <Feld label="Firmenname (rechtlich)" name="betrieb_name" defaultValue={daten.betrieb_name} placeholder="Hohenstein Consulting OG" />
+            <Feld label="Anzeigename (Kopfleiste)" name="anzeigename" defaultValue={daten.anzeigename} placeholder="Hohenstein Partner" />
+            <Feld label="Firmenname (rechtlich)" name="betrieb_name" defaultValue={daten.betrieb_name} placeholder="Hohenstein Partner OG" />
             <Feld label="Straße" name="betrieb_strasse" defaultValue={daten.betrieb_strasse} className="sm:col-span-2" />
             <div className="grid grid-cols-[110px_1fr] gap-3">
               <Feld label="PLZ" name="betrieb_plz" defaultValue={daten.betrieb_plz} />

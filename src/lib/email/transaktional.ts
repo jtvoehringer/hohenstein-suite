@@ -21,7 +21,7 @@ function absender(): SmtpZugang {
 async function sende(an: string, betreff: string, text: string, html: string, antwortAn?: string | null): Promise<void> {
   if (!transaktionalKonfiguriert()) throw new Error('Transaktionaler Mailversand nicht konfiguriert (BREVO_SMTP_* / BREVO_SENDER_EMAIL fehlen).')
   const senderMail = process.env.BREVO_SENDER_EMAIL!
-  const senderName = process.env.BREVO_SENDER_NAME ?? 'Hohenstein Consulting'
+  const senderName = process.env.BREVO_SENDER_NAME ?? 'Hohenstein Partner'
   const t = smtpTransport(absender())
   try {
     await t.sendMail({ from: absenderAdresse(senderName, senderMail), to: an, subject: betreff, text, html, ...(antwortAn ? { replyTo: antwortAn } : {}) })
@@ -42,7 +42,7 @@ export async function sendeTrialZugangMail(input: {
     + `Der Zugang führt in unsere Demo-Umgebung "Weingut Musterhof" mit vollständigen Beispieldaten und ist bis ${gueltig} gültig (${rolleText}).\n`
     + `Da es sich um eine gemeinsam genutzte Demo-Umgebung handelt, bitten wir Sie, keine echten Daten einzugeben.\n\n`
     + `Fragen oder Interesse an einem persönlichen Gespräch? Einfach auf diese Mail antworten.\n\n`
-    + `Beste Grüße\nHohenstein Consulting OG`
+    + `Beste Grüße\nHohenstein Partner OG`
   const html = `<p>Hallo ${esc(input.name)},</p>`
     + `<p>vielen Dank für Ihr Interesse an <strong>software:112</strong>! Ihr Testzugang ist freigeschaltet:</p>`
     + `<table cellpadding="6" style="border-collapse:collapse;margin:12px 0">`
@@ -53,7 +53,7 @@ export async function sendeTrialZugangMail(input: {
     + `<p>Der Zugang führt in unsere Demo-Umgebung „Weingut Musterhof" mit vollständigen Beispieldaten und ist bis <strong>${gueltig}</strong> gültig (${esc(rolleText)}).</p>`
     + `<p>Da es sich um eine gemeinsam genutzte Demo-Umgebung handelt, bitten wir Sie, keine echten Daten einzugeben.</p>`
     + `<p>Fragen oder Interesse an einem persönlichen Gespräch? Einfach auf diese Mail antworten.</p>`
-    + `<p>Beste Grüße<br>Hohenstein Consulting OG</p>`
+    + `<p>Beste Grüße<br>Hohenstein Partner OG</p>`
   await sende(input.an, 'Ihr Testzugang zu software:112 ist bereit', text, html)
 }
 
@@ -69,13 +69,13 @@ export async function sendeTrialErinnerungMail(input: {
     + `Anmeldung: ${input.appUrl}\n\n`
     + `Möchten Sie software:112 länger testen, haben Sie Fragen oder wünschen Sie eine persönliche Vorführung für Ihren Betrieb? `
     + `Antworten Sie einfach auf diese Mail – ${input.ansprechpartnerName} meldet sich bei Ihnen (${input.ansprechpartnerEmail}).\n\n`
-    + `Beste Grüße\n${input.ansprechpartnerName}\nHohenstein Consulting OG`
+    + `Beste Grüße\n${input.ansprechpartnerName}\nHohenstein Partner OG`
   const html = `<p>Hallo ${esc(input.name)},</p>`
     + `<p>Ihr Testzugang zu <strong>software:112</strong> ${rest} – er ist noch bis einschließlich <strong>${gueltig}</strong> gültig und wird danach automatisch gesperrt.</p>`
     + `<p>Anmeldung: <a href="${esc(input.appUrl)}">${esc(input.appUrl)}</a></p>`
     + `<p>Möchten Sie software:112 länger testen, haben Sie Fragen oder wünschen Sie eine persönliche Vorführung für Ihren Betrieb? `
     + `Antworten Sie einfach auf diese Mail – ${esc(input.ansprechpartnerName)} meldet sich bei Ihnen (<a href="mailto:${esc(input.ansprechpartnerEmail)}">${esc(input.ansprechpartnerEmail)}</a>).</p>`
-    + `<p>Beste Grüße<br>${esc(input.ansprechpartnerName)}<br>Hohenstein Consulting OG</p>`
+    + `<p>Beste Grüße<br>${esc(input.ansprechpartnerName)}<br>Hohenstein Partner OG</p>`
   await sende(input.an, `Ihr software:112-Testzugang läuft am ${gueltig} ab`, text, html, input.ansprechpartnerEmail)
 }
 

@@ -5,7 +5,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
     <div className="min-h-screen bg-hs-bg flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
-          <Image src="/logos/hohenstein-farbe.png" alt="hohenstein consulting solutions" width={480} height={165}
+          <Image src="/logos/hohenstein-farbe.png" alt="Hohenstein Partner OG" width={480} height={165}
             priority className="h-12 w-auto mx-auto object-contain" />
           <p className="font-display font-semibold text-hs-text mt-4 text-lg">Hohenstein Suite</p>
           <p className="text-hs-text-2 text-[13px] mt-0.5">CRM · E&A-Rechnung · Aufgaben · Demo</p>

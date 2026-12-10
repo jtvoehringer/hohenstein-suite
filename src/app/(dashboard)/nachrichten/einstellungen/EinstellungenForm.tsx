@@ -45,7 +45,7 @@ export default function EinstellungenForm({ konto, gemeinsam = false, eigeneEmai
 }) {
   const router = useRouter()
   const vorschlagEmail = gemeinsam ? HC_MAIL.gemeinsam : (istHcAdresse(eigeneEmail) ? eigeneEmail.toLowerCase() : '')
-  const vorschlagName = gemeinsam ? 'Hohenstein Consulting OG' : eigenerName
+  const vorschlagName = gemeinsam ? 'Hohenstein Partner OG' : eigenerName
   const [f, setF] = useState(() => konto.vorhanden ? {
     email_address: konto.email_address,
     anzeigename: konto.anzeigename,
@@ -247,7 +247,7 @@ export default function EinstellungenForm({ konto, gemeinsam = false, eigeneEmai
         <div>
           <label className="form-label">Signatur</label>
           <textarea value={f.signatur} onChange={set('signatur')} rows={5} className="input font-mono text-[12.5px]"
-            placeholder={'Mit freundlichen Grüßen\nVorname Nachname\nHohenstein Consulting OG'} />
+            placeholder={'Mit freundlichen Grüßen\nVorname Nachname\nHohenstein Partner OG'} />
           <p className="text-[11.5px] text-hs-tertiary mt-1">Wird beim Verfassen automatisch unter die Nachricht gesetzt.</p>
         </div>
       </div>

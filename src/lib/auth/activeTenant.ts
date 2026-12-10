@@ -1,7 +1,7 @@
 /**
  * Aktiver Mandant – Cookie-Helper (HttpOnly).
  * Gelesen von getCurrentMembership(); gesetzt beim Login (mandant-waehlen) und
- * beim Wechsel zwischen „Hohenstein Consulting" und „Demo-Umgebung".
+ * beim Wechsel zwischen „Hohenstein Partner" und „Demo-Umgebung".
  */
 import { cookies } from 'next/headers'
 

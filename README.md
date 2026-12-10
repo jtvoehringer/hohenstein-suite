@@ -1,6 +1,6 @@
 # Hohenstein Suite
 
-Internes Dashboard der **Hohenstein Consulting OG**: CRM (Kalender, Kontakte, Firmen, Pipeline, CSV-Import, Visitenkarten-Scan), E-Mail (IMAP/SMTP),
+Internes Dashboard der **Hohenstein Partner OG**: CRM (Kalender, Kontakte, Firmen, Pipeline, CSV-Import, Visitenkarten-Scan), E-Mail (IMAP/SMTP),
 E&A-Rechnung (Buchungen, Belege, Kategorien, Daueraufträge, Monatsabschluss, UVA, Konten), Fakturierung (Angebote,
 Rechnungen, Gutschriften, PDF, E-Mail-Versand, Zahlungen → E&A, Offene Posten, Verbindlichkeiten/Eingangsrechnungen → E&A-Ausgabe), Aufgaben und die Verwaltung der software:112-Demo-Umgebung
 (Mandant „Weingut Musterhof (Demo)": Reset der Beispieldaten, interne Vorführ-Zugänge – nur für das Management-Team, kein externer Zugriff). Fachliche Basis: software:112. Design: hohenstein Corporate Design (Poppins,
@@ -9,7 +9,7 @@ IBM Plex Sans/Mono, Markenblau #77A6E7) – „powered by ICP Solutions".
 ## Stack
 - Next.js 16 (App Router, TypeScript, Tailwind 3), Supabase (Postgres + RLS + Auth, Projekt `hohenstein-suite`,
   Ref `usvniwfqozqkxdhjjumm`, eu-central-1), Vercel.
-- Ein Mandant **Hohenstein Consulting OG**; die Demo-Umgebung lebt im software:112-Projekt (siehe `S112_*`-Variablen, SQL in `supabase/s112/`).
+- Ein Mandant **Hohenstein Partner OG**; die Demo-Umgebung lebt im software:112-Projekt (siehe `S112_*`-Variablen, SQL in `supabase/s112/`).
 - Rollen: `admin` · `mitarbeiter` · `leser`. Benutzer mit `@hohenstein-partner.at` / `@icp-consultants.at` werden
   beim ersten Anmelden automatisch als Admin in beiden Mandanten freigeschaltet (Tabelle `zugelassene_domains`).
 

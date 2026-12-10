@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>
 
-// Alleiniger Echt-Mandant der Suite (Hohenstein Consulting OG, siehe Migration 005/CLAUDE.md).
+// Alleiniger Echt-Mandant der Suite (Hohenstein Partner OG, siehe Migration 005/CLAUDE.md).
 const TENANT_ID = '11111111-1111-4111-8111-111111111111'
 const TRIAL_DAUER_TAGE = Number(process.env.TRIAL_DAUER_TAGE ?? 14)
 // Vorsichtiger Standard: automatisch vergebene Website-Trials bekommen Lesezugriff

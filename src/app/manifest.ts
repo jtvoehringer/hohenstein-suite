@@ -9,7 +9,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/dashboard',
     name: 'Hohenstein Suite',
     short_name: 'Hohenstein',
-    description: 'CRM, E&A-Rechnung und Aufgaben von Hohenstein Consulting OG',
+    description: 'CRM, E&A-Rechnung und Aufgaben von Hohenstein Partner OG',
     lang: 'de-AT',
     start_url: '/dashboard',
     scope: '/',

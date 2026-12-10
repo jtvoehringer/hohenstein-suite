@@ -46,7 +46,7 @@ export function imapClient(z: ImapZugang): ImapFlow {
     connectionTimeout: 15_000,
     greetingTimeout: 10_000,
     socketTimeout: 90_000,
-    clientInfo: { name: 'Hohenstein Suite', vendor: 'Hohenstein Consulting OG' },
+    clientInfo: { name: 'Hohenstein Suite', vendor: 'Hohenstein Partner OG' },
   })
 }
 

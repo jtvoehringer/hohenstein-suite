@@ -2,7 +2,7 @@
 
 Projekt: `/home/claude/suite` (Next.js 16, App Router, TypeScript, Tailwind 3, Supabase SSR).
 Referenzcode (NUR lesen, nie ändern): `/home/claude/ref` (software:112).
-Die Suite ist das interne Dashboard der Hohenstein Consulting OG (Beratung + Vertrieb von software:112).
+Die Suite ist das interne Dashboard der Hohenstein Partner OG (Beratung + Vertrieb von software:112).
 Sprache der UI: Deutsch (Du-Form in Hinweisen ist ok, „Sie" nicht nötig), immer echte Umlaute (ä/ö/ü), österreichische
 Schreibweise (Jänner), Beträge `€ 1.234,56` (siehe `src/lib/format.ts`: `fmtEuro`, `fmtEuroMitZeichen`, `fmtDatum`).
 

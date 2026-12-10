@@ -62,7 +62,7 @@ export default function InviteLandingPage() {
     <div className="min-h-screen bg-hs-bg flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
-          <Image src="/logos/hohenstein-farbe.png" alt="hohenstein consulting solutions" width={480} height={165} className="h-12 w-auto mx-auto object-contain" />
+          <Image src="/logos/hohenstein-farbe.png" alt="Hohenstein Partner OG" width={480} height={165} className="h-12 w-auto mx-auto object-contain" />
           <p className="font-display font-semibold mt-4 text-lg">Hohenstein Suite</p>
         </div>
         <Suspense fallback={<div className="card text-center text-hs-text-2 text-sm">Laden …</div>}>
