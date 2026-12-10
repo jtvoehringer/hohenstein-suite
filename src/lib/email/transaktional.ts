@@ -21,7 +21,8 @@ function absender(): SmtpZugang {
 async function sende(an: string, betreff: string, text: string, html: string, antwortAn?: string | null): Promise<void> {
   if (!transaktionalKonfiguriert()) throw new Error('Transaktionaler Mailversand nicht konfiguriert (BREVO_SMTP_* / BREVO_SENDER_EMAIL fehlen).')
   const senderMail = process.env.BREVO_SENDER_EMAIL!
-  const senderName = process.env.BREVO_SENDER_NAME ?? 'Hohenstein Partner'
+  // Leerer Wert in Vercel zählt wie nicht gesetzt → Standardname
+  const senderName = process.env.BREVO_SENDER_NAME?.trim() || 'Hohenstein Partner OG'
   const t = smtpTransport(absender())
   try {
     await t.sendMail({ from: absenderAdresse(senderName, senderMail), to: an, subject: betreff, text, html, ...(antwortAn ? { replyTo: antwortAn } : {}) })
