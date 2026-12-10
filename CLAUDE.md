@@ -94,8 +94,7 @@
   Webhook /api/stripe/webhook (eigene Signaturprüfung, Ereignis-ID eindeutig in `stripe_ereignisse`, bei Fehler 500 → Stripe stellt erneut zu) lädt die
   Objekte immer frisch per REST (`api.ts`, feste API-Version, kein SDK) und bucht je Balance-Transaction (`buchen.ts`, `stripe_bewegungen`): Zahlung =
   Einnahme(n) je Erlösart/Steuersatz am Zahlungstag (Kategorien „SaaS Erlöse software:112“ bzw. „Erlöse aus Premium-Support software:112“, Preis-IDs in
-  `STRIPE_PRICE_PREMIUM_SUPPORT`) samt Stripe-Rechnungs-PDF als Beleg und Firma, Gebühr = Ausgabe „Zahlungsgebühren“ (0 %, Reverse Charge nur als Notiz
-  vorbereitet), Erstattung/Rückbuchung = Einnahme mit negativem Betrag (nur `import_quelle='stripe'`), Auszahlung = Umbuchung Konto „Stripe“ → Bank
+  `STRIPE_PRICE_PREMIUM_SUPPORT`) samt Stripe-Rechnungs-PDF als Beleg und Firma, Gebühr = Ausgabe „Zahlungsgebühren“ (0 %, `reverse_charge`), Erstattung/Rückbuchung = Einnahme mit negativem Betrag (nur `import_quelle='stripe'`), Auszahlung = Umbuchung Konto „Stripe“ → Bank
   (`konto_umbuchungen.stripe_ref`). Jede Bewegung verändert das Konto „Stripe“ genau um ihr Netto; im abgeschlossenen Zeitraum wird am heutigen Tag gebucht.
   Idempotenz über `ea_transaktionen.bank_ref` (`stripe:<in_…|ch_…|bt_…>`). Firma über `firmen.stripe_customer_id`, sonst Kunden-Metadaten `tenant_id` →
   `firmen.s112_tenant_id`, sonst Kundennummer; ohne Treffer Status „nicht zugeordnet“ + Aufgabe, Zuordnung von Hand unter /software112 (Karte
@@ -103,6 +102,10 @@
   (14 Tage; `?seit=JJJJ-MM-TT` für den einmaligen Import). CRM-Karte „Abrechnung“ (`components/stripe/AbrechnungKarte.tsx`), Morgenbericht-Zeile „Stripe“.
   Rechenregeln in Cent in `plan.ts`. Env: `STRIPE_SECRET_KEY` (eingeschränkter Schlüssel, nur lesend), `STRIPE_WEBHOOK_SECRET`, optional `STRIPE_TENANT_ID`.
   Tests: `npm test` (node:test, Attrappen in `scripts/tests/attrappen.mjs`) – nach jeder Änderung an `src/lib/stripe` ausführen.
+- Reverse Charge bei Eingangsleistungen (Migration `ea_reverse_charge`): `ea_transaktionen.reverse_charge` – nur Ausgaben mit 0 % USt (CHECK,
+  `reverseChargeMoeglich` in `lib/ea/types.ts`), Haken im Buchungsformular, Stripe-Gebühren automatisch. `berechne_ea_uva` liefert dazu `rc_bmgl`,
+  `rc_ust` (Kz 057) und `rc_vst` (Kz 066, anteilig abzugsfähig), gerechnet mit 20 % (`REVERSE_CHARGE_UST_SATZ`); `ea_uva.zahllast` enthält beide,
+  `ust_gesamt`/`vst_gesamt` (Kz 060) nicht. Nicht in Kz 000.
 - Verbindlichkeiten: `eingangsrechnungen` (/rechnungen/verbindlichkeiten); Bezahlen bucht E&A-Ausgabe (`import_quelle='eingangsrechnung'`),
   Zahlung zurücknehmen löscht sie (nur wenn nicht gesperrt). Fällige Eingangs-/überfällige Ausgangsrechnungen erscheinen in der Hinweis-Glocke.
 

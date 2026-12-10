@@ -29,7 +29,7 @@ export default async function UvaPage({ searchParams }: { searchParams: Promise<
 
   const [{ data: uvaRaw }, { data: abschluesseRaw }] = await Promise.all([
     (supabase.from('ea_uva') as any)
-      .select('id, jahr, zeitraum, bmgl_ust_0, bmgl_ust_10, bmgl_ust_13, bmgl_ust_20, ust_10, ust_13, ust_20, ust_gesamt, vst_10, vst_13, vst_20, vst_gesamt, zahllast, gesperrt, gesperrt_am, notizen, erstellt_am')
+      .select('id, jahr, zeitraum, bmgl_ust_0, bmgl_ust_10, bmgl_ust_13, bmgl_ust_20, ust_10, ust_13, ust_20, ust_gesamt, vst_10, vst_13, vst_20, vst_gesamt, rc_bmgl, rc_ust, rc_vst, zahllast, gesperrt, gesperrt_am, notizen, erstellt_am')
       .eq('tenant_id', tenantId).eq('jahr', jahr).order('zeitraum'),
     (supabase.from('ea_monatsabschluss') as any)
       .select('monat').eq('tenant_id', tenantId).eq('jahr', jahr),

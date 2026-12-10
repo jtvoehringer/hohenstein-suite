@@ -37,6 +37,7 @@ export default function ExportClient({ buchungen, kategorien, von, bis, betriebN
       { header: 'Datum',            wert: b => csvDatum(b.datum) },
       { header: 'Typ',              wert: b => b.typ === 'einnahme' ? 'Einnahme' : 'Ausgabe' },
       { header: 'Erfolgsneutral',   wert: b => b.erfolgsneutral ? 'ja' : 'nein' },
+      { header: 'Reverse Charge',   wert: b => b.reverse_charge ? 'ja' : 'nein' },
       { header: 'Belegnummer',      wert: b => b.belegnummer ?? '' },
       { header: 'Bezeichnung',      wert: b => b.beschreibung ?? '' },
       { header: 'Kategorie',        wert: b => (b.ea_kategorien as R | null)?.name ?? '' },

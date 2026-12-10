@@ -43,7 +43,7 @@ export default async function BuchhaltungPage({ searchParams }: { searchParams: 
   const bis = monat ? letzterTag(jahr, monat) : `${jahr}-12-31`
 
   let query = (supabase.from('ea_transaktionen') as any)
-    .select('id, typ, datum, beschreibung, kategorie_id, firma_id, konto_id, betrag_netto, ust_satz, ust_betrag, betrag_brutto, abzugsfaehig_pct, betrag_abzugsfaehig, belegnummer, is_locked, abgeglichen, import_quelle, notizen, anlage_id, erfolgsneutral, ea_kategorien(name, konto_nr), konten(name), firmen(name), ea_belege(id)')
+    .select('id, typ, datum, beschreibung, kategorie_id, firma_id, konto_id, betrag_netto, ust_satz, ust_betrag, betrag_brutto, abzugsfaehig_pct, betrag_abzugsfaehig, belegnummer, is_locked, abgeglichen, import_quelle, notizen, anlage_id, erfolgsneutral, reverse_charge, ea_kategorien(name, konto_nr), konten(name), firmen(name), ea_belege(id)')
     .eq('tenant_id', tenantId)
     .gte('datum', von)
     .lte('datum', bis)
@@ -246,7 +246,10 @@ export default async function BuchhaltungPage({ searchParams }: { searchParams: 
                       )}
                     </td>
                     <td className="px-4 py-2.5 text-hs-text-2 text-[13px] hidden md:table-cell">{(b.konten as R | null)?.name ?? '–'}</td>
-                    <td className="px-4 py-2.5 betrag text-hs-text-2 text-[13px]">{b.ust_satz} %</td>
+                    <td className="px-4 py-2.5 betrag text-hs-text-2 text-[13px] whitespace-nowrap">
+                      {b.ust_satz} %
+                      {b.reverse_charge && <span className="pill bg-hs-blue-50 text-hs-blue-700 ml-1.5" title="Reverse Charge: Steuerschuld (Kz 057) und Vorsteuer (Kz 066) in der UVA">RC</span>}
+                    </td>
                     <td className="px-4 py-2.5 betrag text-hs-text-1">{fmtEuroMitZeichen(b.betrag_netto)}</td>
                     <td className={`px-4 py-2.5 betrag font-semibold ${betragKlasse(b.typ)}`}>{fmtEuroMitZeichen(b.betrag_brutto)}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
