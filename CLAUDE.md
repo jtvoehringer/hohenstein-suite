@@ -1,7 +1,7 @@
 # Hohenstein Suite – Projektkontext für Claude
 
 ## Auftraggeber / Nutzer
-- Hohenstein Consulting OG – Nutzer: Jörgen (jv@hohenstein-partner.at), Hannes (jg@hohenstein-partner.at), Paul (pd@hohenstein-partner.at); alle Admin.
+- Hohenstein Partner OG (bis 12/2026 „Hohenstein Consulting OG“, umbenannt weil der Name vergeben war) – Nutzer: Jörgen (jv@hohenstein-partner.at), Hannes (jg@hohenstein-partner.at), Paul (pd@hohenstein-partner.at); alle Admin.
 - Anrede: Du. Sprache in UI und Code-Kommentaren: Deutsch mit echten Umlauten, österreichische Schreibweise (Jänner).
 
 ## Projekt
@@ -15,7 +15,7 @@
   Toggle `produktkunde` + `produkte` jsonb [{produkt: software112|webpage|weinshop, kundennummer}] – Formularblock `ProduktkundeFelder`,
   Pills `ProduktPills`, Filter „Produktkunden"/Produkt-Select in beiden Listen, CSV-Spalten; Produktliste `PRODUKTE` in `lib/crm/types.ts`) · E-Mail (IMAP) · E&A-Rechnung · Fakturierung (Angebote/Rechnungen/Gutschriften, Offene Posten) · Aufgaben · Verwaltung der software:112-Demo. Referenzsystem: software:112 (Ordner „ERP Software112").
 - Supabase-Projekt `hohenstein-suite` (Ref `usvniwfqozqkxdhjjumm`, eu-central-1). Vercel aus GitHub `main`.
-- Ein Mandant: `11111111-1111-4111-8111-111111111111` Hohenstein Consulting OG (E&A-Betriebsbeginn 01.01.2026).
+- Ein Mandant: `11111111-1111-4111-8111-111111111111` Hohenstein Partner OG (E&A-Betriebsbeginn 01.01.2026).
 - Demo-Umgebung = Mandant „Weingut Musterhof (Demo)" `33333333-3333-4333-8333-333333333333` im software:112-Projekt
   (`zwcsgnemijkpyxrqykul`); Zugriff über `src/lib/s112/admin.ts` (Service-Role; nur dieser Mandant darf verändert werden,
   dort liegt auch der produktive „Sandbox"-Mandant!). SQL: `supabase/s112/demo_musterhof.sql`. Vorführ-Zugänge (nur Team): Tabelle `demo_zugaenge` (gueltig_bis NULL = unbefristet).

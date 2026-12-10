@@ -42,7 +42,7 @@ export default async function AnlagenspiegelPage({ searchParams }: { searchParam
     (supabase.from('tenant_einstellungen') as R).select('betrieb_name, betrieb_uid').eq('tenant_id', tenantId).maybeSingle(),
     searchParams,
   ])
-  const firma = ((einst as R | null)?.betrieb_name as string | null) || ((tenant as R | null)?.name as string | null) || 'Hohenstein Consulting OG'
+  const firma = ((einst as R | null)?.betrieb_name as string | null) || ((tenant as R | null)?.name as string | null) || 'Hohenstein Partner OG'
   const uid = ((einst as R | null)?.betrieb_uid as string | null) ?? null
 
   const heute = heuteIso()

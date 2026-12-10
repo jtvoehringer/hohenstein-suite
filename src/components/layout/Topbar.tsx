@@ -2,7 +2,7 @@
 
 // ── Kopfleiste (Anthrazit, Negativ-Logo lt. hohenstein-CD) ───────────────────
 // Links: Logo + „Suite", daneben der aktive Mandant mit Umschalter
-// (Hohenstein Consulting ↔ Demo-Umgebung). Rechts: Befehlspalette (Strg K),
+// (Hohenstein Partner ↔ Demo-Umgebung). Rechts: Befehlspalette (Strg K),
 // Hinweise (fällige Aufgaben/Termine aus /api/dashboard/hinweise), Benutzermenü.
 
 import { useEffect, useRef, useState } from 'react'
@@ -147,7 +147,7 @@ export default function Topbar({ userEmail, userName, roleLabel, mandant, mandan
 
         {/* Logo (Negativ-Variante) + Produktname */}
         <Link href="/dashboard" className="shrink-0 flex items-center gap-2.5 hover:opacity-90 transition-opacity" title="Zur Übersicht">
-          <Image src="/logos/hohenstein-negativ.png" alt="hohenstein consulting solutions" width={480} height={165} priority
+          <Image src="/logos/hohenstein-negativ.png" alt="Hohenstein Partner OG" width={480} height={165} priority
             className="h-[26px] w-auto object-contain" />
           <span className="hidden sm:inline font-display text-[15px] font-semibold tracking-[.01em] text-white/90 border-l border-white/25 pl-2.5 leading-none">Suite</span>
         </Link>

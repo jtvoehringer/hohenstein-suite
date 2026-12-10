@@ -8,7 +8,7 @@ import { setActiveTenantCookie } from '@/lib/auth/activeTenant'
 type R = Record<string, any>
 
 /**
- * Aktiven Mandanten wechseln (z.B. Hohenstein Consulting ↔ Demo-Umgebung).
+ * Aktiven Mandanten wechseln (z.B. Hohenstein Partner ↔ Demo-Umgebung).
  * Validiert die Mitgliedschaft serverseitig, setzt den Cookie und lädt das Dashboard.
  */
 export async function wechsleMandantAction(formData: FormData) {

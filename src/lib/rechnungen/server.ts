@@ -77,7 +77,7 @@ export async function ladeAbsender(supabase: SB, tenantId: string): Promise<Abse
     .eq('tenant_id', tenantId).maybeSingle()
   const e = (data ?? {}) as R
   return {
-    name: e.betrieb_name || e.anzeigename || 'Hohenstein Consulting OG',
+    name: e.betrieb_name || e.anzeigename || 'Hohenstein Partner OG',
     strasse: e.betrieb_strasse ?? null, plz: e.betrieb_plz ?? null, ort: e.betrieb_ort ?? null,
     telefon: e.betrieb_telefon ?? null, email: e.betrieb_email ?? null, website: e.betrieb_website ?? null,
     uid: e.betrieb_uid ?? null, steuernummer: e.betrieb_steuernummer ?? null,
