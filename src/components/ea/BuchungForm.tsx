@@ -13,7 +13,7 @@ import { fmtEuroMitZeichen, heuteIso } from '@/lib/format'
 import KundenSuche from '@/components/crm/KundenSuche'
 import BuchungBelege, { ladeBelegeHoch, type BuchungBelegInfo } from '@/components/ea/BuchungBelege'
 import {
-  UST_SAETZE, bruttoZuNetto, nettoZuBrutto, ustBetrag, parseBetrag,
+  REVERSE_CHARGE_UST_SATZ, UST_SAETZE, bruttoZuNetto, nettoZuBrutto, ustBetrag, parseBetrag, reverseChargeMoeglich,
   type BuchungInput, type BuchungModus, type KategorieOption, type KontoOption, type FirmaOption,
 } from '@/lib/ea/types'
 import { pruefeZeitraumAction, type ActionResult } from '@/app/(dashboard)/buchhaltung/actions'
@@ -64,6 +64,7 @@ export default function BuchungForm({
   const [firmaId, setFirmaId]         = useState(initial?.firma_id ?? '')
   const [belegnummer, setBelegnummer] = useState(initial?.belegnummer ?? '')
   const [notizen, setNotizen]         = useState(initial?.notizen ?? '')
+  const [reverseCharge, setReverseCharge] = useState(initial?.reverse_charge === true)
   const [belegDateien, setBelegDateien] = useState<File[]>([])
 
   // Betragseingabe als Text (de-AT), Modus brutto/netto
@@ -113,6 +114,9 @@ export default function BuchungForm({
   const brutto = netto != null ? nettoZuBrutto(netto, ustSatz) : null
   const ust    = netto != null ? ustBetrag(netto, ustSatz) : null
 
+  // Reverse Charge: nur an einer Ausgabe mit 0 % USt (Leistung eines ausländischen Unternehmers)
+  const rcMoeglich = reverseChargeMoeglich(typ, ustSatz, istNeutral)
+
   function submit(e: React.FormEvent) {
     e.preventDefault()
     setFehler(null)
@@ -127,6 +131,7 @@ export default function BuchungForm({
       firma_id: firmaId || null,
       belegnummer: belegnummer.trim() || null,
       notizen: notizen.trim() || null,
+      reverse_charge: reverseCharge && rcMoeglich,
     }
     startTransition(async () => {
       const res = await onSubmit(input)
@@ -242,6 +247,19 @@ export default function BuchungForm({
           <select value={ustSatz} disabled={disabledKern || istNeutral} onChange={e => setUstSatz(Number(e.target.value))} className="input">
             {UST_SAETZE.map(u => <option key={u.value} value={u.value}>{u.label}</option>)}
           </select>
+          {rcMoeglich && (
+            <label className="flex items-start gap-2 mt-2 text-xs text-hs-text-1 cursor-pointer">
+              <input type="checkbox" checked={reverseCharge} disabled={disabledKern} onChange={e => setReverseCharge(e.target.checked)} className="mt-0.5" />
+              <span>
+                Reverse Charge (Leistung aus dem Ausland, § 19 Abs. 1 UStG)
+                {reverseCharge && netto != null && (
+                  <span className="block text-hs-text-2 mt-0.5">
+                    Die UVA weist {REVERSE_CHARGE_UST_SATZ} % davon ({fmtEuroMitZeichen(ustBetrag(netto, REVERSE_CHARGE_UST_SATZ))}) als Steuerschuld (Kz 057) und als Vorsteuer (Kz 066) aus.
+                  </span>
+                )}
+              </span>
+            </label>
+          )}
         </div>
       </div>
 

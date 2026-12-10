@@ -264,3 +264,12 @@ test('Unbekannte Bewegung und fehlende Einrichtung', async () => {
   assert.equal(antwort.http, 500)
   assert.match(leer.tabellen.stripe_ereignisse[0].fehler, /E&A-Kategorie fehlt/)
 })
+
+test('Stripe-Gebühr trägt das Kennzeichen Reverse Charge, Einnahmen nicht', async () => {
+  const db = supabaseAttrappe(grunddaten())
+  await empfangeEreignis(db.admin, stripeAttrappe(stripeWelt()), TENANT, ereignis('evt_1', 'invoice.paid', 'in_1'))
+  const gebuehr = db.tabellen.ea_transaktionen.filter(t => t.typ === 'ausgabe')
+  assert.equal(gebuehr.length, 1)
+  assert.deepEqual([gebuehr[0].reverse_charge, gebuehr[0].ust_satz], [true, 0])
+  assert.ok(db.tabellen.ea_transaktionen.filter(t => t.typ === 'einnahme').every(t => t.reverse_charge === false))
+})

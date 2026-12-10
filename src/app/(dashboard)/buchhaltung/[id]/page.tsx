@@ -25,7 +25,7 @@ export default async function BuchungBearbeitenPage({ params }: { params: Promis
   const writeOk  = canWrite(membership.role)
 
   const { data: raw } = await (supabase.from('ea_transaktionen') as any)
-    .select('id, typ, datum, beschreibung, kategorie_id, firma_id, konto_id, betrag_netto, ust_satz, ust_betrag, betrag_brutto, abzugsfaehig_pct, belegnummer, is_locked, abgeglichen, import_quelle, notizen, erstellt_am, aktualisiert_am, ea_belege(id, dateiname, dateityp, storage_pfad, hochgeladen_am)')
+    .select('id, typ, datum, beschreibung, kategorie_id, firma_id, konto_id, betrag_netto, ust_satz, ust_betrag, betrag_brutto, abzugsfaehig_pct, belegnummer, is_locked, abgeglichen, import_quelle, notizen, reverse_charge, erstellt_am, aktualisiert_am, ea_belege(id, dateiname, dateityp, storage_pfad, hochgeladen_am)')
     .eq('id', id).eq('tenant_id', tenantId).maybeSingle()
   if (!raw) notFound()
   const b = raw as R
@@ -109,7 +109,7 @@ export default async function BuchungBearbeitenPage({ params }: { params: Promis
             typ: b.typ, datum: b.datum, beschreibung: b.beschreibung, kategorie_id: b.kategorie_id,
             betrag_netto: Number(b.betrag_netto), betrag_brutto: Number(b.betrag_brutto), ust_satz: Number(b.ust_satz),
             abzugsfaehig_pct: Number(b.abzugsfaehig_pct ?? 100), konto_id: b.konto_id, firma_id: b.firma_id,
-            belegnummer: b.belegnummer, notizen: b.notizen,
+            belegnummer: b.belegnummer, notizen: b.notizen, reverse_charge: b.reverse_charge === true,
           }}
           gesperrt={!!b.is_locked}
           submitLabel="Änderungen speichern"

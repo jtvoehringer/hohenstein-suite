@@ -144,6 +144,8 @@ async function schreibeBuchung(k: StripeKontext, p: BuchungsPlan, werte: { datum
     kategorie_id: k.kategorien[p.kategorie], firma_id: p.kategorie === 'gebuehr' ? null : werte.firmaId, konto_id: k.stripeKontoId,
     betrag_netto: euro(p.netto), ust_satz: p.satz, abzugsfaehig_pct: 100,
     belegnummer: werte.belegnummer, bank_ref: p.ref, import_quelle: 'stripe', notizen: werte.notizen,
+    // Stripe-Gebühren (Stripe Payments Europe Ltd., Irland): Reverse Charge → Kz 057/066 in der UVA
+    reverse_charge: p.kategorie === 'gebuehr',
   }).select('id').single()
   if (!error) return { id: (data as R).id as string, neu: true }
   if (error.code !== '23505') throw new Error(`Buchung ${p.ref} nicht gespeichert: ${error.message}`)
@@ -358,7 +360,7 @@ export async function verarbeiteBewegung(k: StripeKontext, btOderId: R | string)
   return { ...ergebnis, neu }
 }
 
-const NOTIZ_GEBUEHR = 'Stripe Payments Europe Ltd. (Irland): sonstige Leistung aus der EU – Reverse Charge. Steuerliche Behandlung laut Steuerberatung.'
+const NOTIZ_GEBUEHR = 'Stripe Payments Europe Ltd. (Irland): sonstige Leistung aus der EU – Reverse Charge (in der UVA Kz 057 und Kz 066).'
 
 /** software:112 führt ein Zahlungsprotokoll für die Suite – dort als verbucht kennzeichnen (best effort) */
 async function markiereInSoftware112(invoiceId: string): Promise<void> {

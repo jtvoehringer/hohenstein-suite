@@ -5,7 +5,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getCurrentMembership, canAdmin, canWrite, type UserRole } from '@/lib/auth/roles'
 import { pruefeZeitraumOffen, uebernehmeStandardkategorien } from '@/lib/ea/server'
-import { GUELTIGE_UST_SAETZE, type BuchungInput, type KategorieTyp } from '@/lib/ea/types'
+import { GUELTIGE_UST_SAETZE, reverseChargeMoeglich, type BuchungInput, type KategorieTyp } from '@/lib/ea/types'
 import { ladeAnlagen, afaBuchungsStatus, type AnlageInput, type AfaMethode } from '@/lib/ea/anlagen'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -59,6 +59,7 @@ function normalisiereBuchung(input: BuchungInput): { ok: true; werte: BuchungInp
       firma_id:         input.firma_id || null,
       belegnummer:      input.belegnummer?.trim() || null,
       notizen:          input.notizen?.trim() || null,
+      reverse_charge:   input.reverse_charge === true && reverseChargeMoeglich(typ, ust),
     },
   }
 }
@@ -88,7 +89,7 @@ export async function erstelleBuchung(input: BuchungInput, quelle: 'manuell' | '
       tenant_id: tenantId, typ: w.typ, datum: w.datum, beschreibung: w.beschreibung,
       kategorie_id: w.kategorie_id, firma_id: w.firma_id, konto_id: w.konto_id,
       betrag_netto: w.betrag_netto, ust_satz: w.ust_satz, abzugsfaehig_pct: w.abzugsfaehig_pct,
-      belegnummer: w.belegnummer, notizen: w.notizen,
+      belegnummer: w.belegnummer, notizen: w.notizen, reverse_charge: w.reverse_charge ?? false,
       import_quelle: quelle, erstellt_von: userId,
     })
     .select('id')
@@ -139,7 +140,7 @@ export async function aktualisiereBuchung(id: string, input: BuchungInput): Prom
       typ: w.typ, datum: w.datum, beschreibung: w.beschreibung,
       kategorie_id: w.kategorie_id, firma_id: w.firma_id, konto_id: w.konto_id,
       betrag_netto: w.betrag_netto, ust_satz: w.ust_satz, abzugsfaehig_pct: w.abzugsfaehig_pct,
-      belegnummer: w.belegnummer, notizen: w.notizen,
+      belegnummer: w.belegnummer, notizen: w.notizen, reverse_charge: w.reverse_charge ?? false,
     })
     .eq('id', id).eq('tenant_id', tenantId)
   if (error) return { ok: false, error: (error as R).message }
@@ -337,6 +338,8 @@ export type UvaKennzahlen = {
   bmgl_0: number; bmgl_10: number; bmgl_13: number; bmgl_20: number
   ust_10: number; ust_13: number; ust_20: number
   vst_10: number; vst_13: number; vst_20: number
+  /** Reverse-Charge-Eingangsleistungen: Bemessungsgrundlage, Steuerschuld (Kz 057), Vorsteuer (Kz 066) */
+  rc_bmgl: number; rc_ust: number; rc_vst: number
 }
 
 export async function berechneUndSpeichereUvaAction(jahr: number, zeitraum: string): Promise<ActionResult<UvaKennzahlen>> {
@@ -359,6 +362,7 @@ export async function berechneUndSpeichereUvaAction(jahr: number, zeitraum: stri
     bmgl_0: Number(row.bmgl_0 ?? 0), bmgl_10: Number(row.bmgl_10 ?? 0), bmgl_13: Number(row.bmgl_13 ?? 0), bmgl_20: Number(row.bmgl_20 ?? 0),
     ust_10: Number(row.ust_10 ?? 0), ust_13: Number(row.ust_13 ?? 0), ust_20: Number(row.ust_20 ?? 0),
     vst_10: Number(row.vst_10 ?? 0), vst_13: Number(row.vst_13 ?? 0), vst_20: Number(row.vst_20 ?? 0),
+    rc_bmgl: Number(row.rc_bmgl ?? 0), rc_ust: Number(row.rc_ust ?? 0), rc_vst: Number(row.rc_vst ?? 0),
   }
 
   const { error: upsertErr } = await (supabase.from('ea_uva') as any).upsert({
@@ -366,6 +370,7 @@ export async function berechneUndSpeichereUvaAction(jahr: number, zeitraum: stri
     bmgl_ust_0: kz.bmgl_0, bmgl_ust_10: kz.bmgl_10, bmgl_ust_13: kz.bmgl_13, bmgl_ust_20: kz.bmgl_20,
     ust_10: kz.ust_10, ust_13: kz.ust_13, ust_20: kz.ust_20,
     vst_10: kz.vst_10, vst_13: kz.vst_13, vst_20: kz.vst_20,
+    rc_bmgl: kz.rc_bmgl, rc_ust: kz.rc_ust, rc_vst: kz.rc_vst,
   }, { onConflict: 'tenant_id,jahr,zeitraum' })
   if (upsertErr) return { ok: false, error: (upsertErr as R).message }
 

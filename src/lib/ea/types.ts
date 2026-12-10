@@ -170,4 +170,14 @@ export type BuchungInput = {
   firma_id: string | null
   belegnummer: string | null
   notizen: string | null
+  /** Eingangsleistung mit Übergang der Steuerschuld (Reverse Charge) – nur Ausgaben mit 0 % USt */
+  reverse_charge?: boolean
+}
+
+/** Steuersatz, mit dem die UVA Reverse-Charge-Eingangsleistungen rechnet (Kz 057/066) – wie berechne_ea_uva */
+export const REVERSE_CHARGE_UST_SATZ = 20
+
+/** Reverse Charge ist nur an einer Ausgabe mit 0 % USt möglich (CHECK ea_transaktionen_reverse_charge_check) */
+export function reverseChargeMoeglich(typ: string | null | undefined, ustSatz: number | null | undefined, erfolgsneutral = false): boolean {
+  return typ === 'ausgabe' && Number(ustSatz) === 0 && !erfolgsneutral
 }

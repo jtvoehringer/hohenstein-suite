@@ -121,6 +121,7 @@ export default function UvaClient({ jahr, zeitraeume, vorschlag, uvaListe, fehle
           {uvaListe.map(uva => {
             const kz000 = Number(uva.bmgl_ust_0 ?? 0) + Number(uva.bmgl_ust_10 ?? 0) + Number(uva.bmgl_ust_13 ?? 0) + Number(uva.bmgl_ust_20 ?? 0)
             const zahllast = Number(uva.zahllast ?? 0)
+            const rcBmgl = Number(uva.rc_bmgl ?? 0), rcUst = Number(uva.rc_ust ?? 0), rcVst = Number(uva.rc_vst ?? 0)
             const fehlend = uva.gesperrt ? [] : (fehlendeMonate[uva.zeitraum] ?? [])
             return (
               <div key={uva.id} className="card !p-0 overflow-hidden">
@@ -184,6 +185,15 @@ export default function UvaClient({ jahr, zeitraeume, vorschlag, uvaListe, fehle
                       <span className="text-hs-text-1">Steuerfreie Umsätze / Reverse Charge (0 %) <span className="text-hs-tertiary text-xs">(Kz 011/021)</span></span>
                       <span className="betrag">{fmtEuroMitZeichen(uva.bmgl_ust_0)}</span>
                     </div>
+                    {rcBmgl !== 0 && (
+                      <div className="flex items-center justify-between py-1 mt-2 pt-2 border-t border-hs-line gap-3">
+                        <span className="text-hs-text-1">
+                          Steuerschuld für bezogene Leistungen mit Reverse Charge, § 19 Abs. 1 zweiter Satz <span className="text-hs-tertiary text-xs">(Kz 057)</span>
+                          <span className="block text-xs text-hs-text-2">Bemessungsgrundlage {fmtEuroMitZeichen(rcBmgl)} · 20 % · nicht in Kz 000</span>
+                        </span>
+                        <span className="betrag font-medium whitespace-nowrap">USt {fmtEuroMitZeichen(rcUst)}</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="pt-4 border-t border-hs-line">
@@ -206,6 +216,12 @@ export default function UvaClient({ jahr, zeitraeume, vorschlag, uvaListe, fehle
                       <span>Gesamtbetrag der abziehbaren Vorsteuer <span className="text-hs-tertiary">(Kz 060)</span></span>
                       <span className="betrag font-semibold text-hs-blue-700">{fmtEuroMitZeichen(uva.vst_gesamt)}</span>
                     </div>
+                    {rcBmgl !== 0 && (
+                      <div className="flex items-center justify-between py-1">
+                        <span>Vorsteuer betreffend die Steuerschuld gemäß § 19 Abs. 1 zweiter Satz <span className="text-hs-tertiary">(Kz 066)</span></span>
+                        <span className="betrag font-semibold text-hs-blue-700">{fmtEuroMitZeichen(rcVst)}</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="pt-4 border-t-2 border-hs-line-str flex items-center justify-between">
@@ -214,7 +230,7 @@ export default function UvaClient({ jahr, zeitraeume, vorschlag, uvaListe, fehle
                     </span>
                     <span className={`kpi ${zahllast >= 0 ? 'text-hs-text' : 'text-hs-ok-fg'}`}>{fmtEuroMitZeichen(Math.abs(zahllast))}</span>
                   </div>
-                  <p className="text-xs text-hs-text-2">USt gesamt {fmtEuroMitZeichen(uva.ust_gesamt)} − Vorsteuer {fmtEuroMitZeichen(uva.vst_gesamt)}{uva.erstellt_am ? ` · berechnet ${fmtDatumZeit(uva.erstellt_am)}` : ''}</p>
+                  <p className="text-xs text-hs-text-2">USt gesamt {fmtEuroMitZeichen(Number(uva.ust_gesamt ?? 0) + rcUst)} − Vorsteuer {fmtEuroMitZeichen(Number(uva.vst_gesamt ?? 0) + rcVst)}{uva.erstellt_am ? ` · berechnet ${fmtDatumZeit(uva.erstellt_am)}` : ''}</p>
                 </div>
               </div>
             )

@@ -24,7 +24,7 @@ export default async function ExportPage({ searchParams }: { searchParams: Promi
 
   const [{ data: txRaw }, { data: einstRaw }] = await Promise.all([
     (supabase.from('ea_transaktionen') as any)
-      .select('id, typ, datum, beschreibung, kategorie_id, betrag_netto, ust_satz, ust_betrag, betrag_brutto, abzugsfaehig_pct, betrag_abzugsfaehig, belegnummer, is_locked, abgeglichen, import_quelle, notizen, erfolgsneutral, ea_kategorien(name, konto_nr), konten(name), firmen(name)')
+      .select('id, typ, datum, beschreibung, kategorie_id, betrag_netto, ust_satz, ust_betrag, betrag_brutto, abzugsfaehig_pct, betrag_abzugsfaehig, belegnummer, is_locked, abgeglichen, import_quelle, notizen, erfolgsneutral, reverse_charge, ea_kategorien(name, konto_nr), konten(name), firmen(name)')
       .eq('tenant_id', tenantId).gte('datum', von).lte('datum', bis)
       .order('datum').order('erstellt_am'),
     (supabase.from('tenant_einstellungen') as any)
