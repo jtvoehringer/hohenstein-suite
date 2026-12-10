@@ -8,12 +8,13 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { RefreshCw, Link2, Unlink, Plus } from 'lucide-react'
-import { fmtDatum } from '@/lib/format'
+import { fmtDatum, fmtEuroMitZeichen } from '@/lib/format'
 import KundenSuche from '@/components/crm/KundenSuche'
 import {
   verknuepfeFirmaAction, entknuepfeFirmaAction, firmaAusMandantAnlegenAction,
-  synchronisiereZahlungenAction, type SyncErgebnis,
+  stripeAbgleichAction, ordneStripeKundeZuAction,
 } from './actions'
+import type { AbgleichErgebnis } from '@/lib/stripe/ereignisse'
 
 export type FirmaOption = { id: string; name: string }
 export type MandantRow = {
@@ -151,38 +152,100 @@ export function MandantenTabelle({ rows, unverknuepfteFirmen }: { rows: MandantR
   )
 }
 
-export function SyncLeiste({ neueAnzahl }: { neueAnzahl: number }) {
+export type OffeneBewegung = {
+  id: string; datum: string; betrag: number; status: 'nicht_zugeordnet' | 'offen'
+  kundeId: string | null; kundeName: string | null; rechnungsnummer: string | null; hinweis: string | null
+}
+
+/** Abgleich auf Knopfdruck (sonst täglich automatisch) */
+export function StripeAbgleichLeiste({ eingerichtet }: { eingerichtet: boolean }) {
   const router = useRouter()
   const [pending, start] = useTransition()
-  const [ergebnis, setErgebnis] = useState<SyncErgebnis | null>(null)
+  const [ergebnis, setErgebnis] = useState<AbgleichErgebnis | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
 
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-3 flex-wrap">
-        <button type="button" disabled={pending || neueAnzahl === 0} className="btn-primary" onClick={() => {
+        <button type="button" disabled={pending || !eingerichtet} className="btn-secondary" onClick={() => {
           setFehler(null); setErgebnis(null)
           start(async () => {
-            const res = await synchronisiereZahlungenAction()
+            const res = await stripeAbgleichAction()
             if (!res.ok) setFehler(res.fehler); else { setErgebnis(res.data ?? null); router.refresh() }
           })
         }}>
           <RefreshCw size={14} strokeWidth={1.75} className={pending ? 'animate-spin' : ''} />
-          {pending ? 'Wird synchronisiert …' : 'Zahlungen synchronisieren'}
+          {pending ? 'Abgleich läuft …' : 'Jetzt mit Stripe abgleichen'}
         </button>
         <span className="text-[12.5px] text-hs-text-2">
-          Bucht neue Stripe-Zahlungen als E&A-Einnahme auf die verknüpfte Firma.
+          Zahlungen, Gebühren, Erstattungen und Auszahlungen bucht die Suite von selbst – der Abgleich läuft zusätzlich jeden Morgen.
         </span>
       </div>
       {fehler && <p className="text-[12.5px] text-hs-err-fg">{fehler}</p>}
       {ergebnis && (
         <p className="text-[12.5px] text-hs-text-2">
-          {ergebnis.gebucht} gebucht
-          {ergebnis.uebersprungen > 0 && <> · {ergebnis.uebersprungen} übersprungen (Zeitraum bereits abgeschlossen)</>}
-          {ergebnis.nichtVerknuepft > 0 && <> · {ergebnis.nichtVerknuepft} ohne verknüpfte Firma (zuerst oben verknüpfen)</>}
-          {ergebnis.fehlermeldungen.length > 0 && <> · Fehler: {ergebnis.fehlermeldungen.join('; ')}</>}
+          {ergebnis.geprueft} Bewegungen geprüft · {ergebnis.neuGebucht} neu gebucht
+          {ergebnis.nachtraeglichZugeordnet > 0 && <> · {ergebnis.nachtraeglichZugeordnet} nachträglich zugeordnet</>}
+          {ergebnis.wartet > 0 && <> · {ergebnis.wartet} Auszahlung{ergebnis.wartet === 1 ? '' : 'en'} noch unterwegs</>}
+          {ergebnis.fehler.length > 0 && <span className="text-hs-err-fg"> · Fehler: {ergebnis.fehler.join('; ')}</span>}
         </p>
       )}
+    </div>
+  )
+}
+
+function ZuordnenZelle({ kundeId, firmen }: { kundeId: string; firmen: FirmaOption[] }) {
+  const router = useRouter()
+  const [pending, start] = useTransition()
+  const [firmaId, setFirmaId] = useState('')
+  const [fehler, setFehler] = useState<string | null>(null)
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-2">
+        <div className="min-w-[220px]"><KundenSuche items={firmen.map(f => ({ id: f.id, label: f.name }))} value={firmaId} onChange={setFirmaId} placeholder="Firma suchen …" /></div>
+        <button type="button" className="btn-secondary !py-1 !px-2 text-[12px]" disabled={pending || !firmaId} onClick={() => {
+          setFehler(null)
+          start(async () => {
+            const res = await ordneStripeKundeZuAction(kundeId, firmaId)
+            if (!res.ok) setFehler(res.fehler); else router.refresh()
+          })
+        }}>
+          <Link2 size={13} strokeWidth={1.75} /> {pending ? 'Speichert …' : 'Zuordnen'}
+        </button>
+      </div>
+      {fehler && <p className="text-[11.5px] text-hs-err-fg">{fehler}</p>}
+    </div>
+  )
+}
+
+/** Stripe-Bewegungen, die eine Handlung brauchen: ohne Firma gebucht bzw. von Hand zu buchen */
+export function OffeneBewegungen({ zeilen, firmen }: { zeilen: OffeneBewegung[]; firmen: FirmaOption[] }) {
+  if (zeilen.length === 0) return <p className="text-[12.5px] text-hs-text-2">Alle Stripe-Zahlungen sind einer Firma zugeordnet.</p>
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-[12.5px]">
+        <thead>
+          <tr className="table-head text-left">
+            <th className="py-2 pr-3">Datum</th><th className="py-2 pr-3">Stripe-Kunde</th><th className="py-2 pr-3">Rechnung</th>
+            <th className="py-2 pr-3 text-right">Betrag</th><th className="py-2">Erledigen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {zeilen.map(z => (
+            <tr key={z.id} className="border-t border-hs-line align-top">
+              <td className="py-2 pr-3 whitespace-nowrap">{fmtDatum(z.datum)}</td>
+              <td className="py-2 pr-3">{z.kundeName ?? '–'}{z.kundeId && <span className="block text-[11px] text-hs-tertiary font-mono">{z.kundeId}</span>}</td>
+              <td className="py-2 pr-3">{z.rechnungsnummer ?? '–'}</td>
+              <td className="py-2 pr-3 text-right whitespace-nowrap betrag">{fmtEuroMitZeichen(z.betrag)}</td>
+              <td className="py-2">
+                {z.status === 'nicht_zugeordnet' && z.kundeId
+                  ? <ZuordnenZelle kundeId={z.kundeId} firmen={firmen} />
+                  : <span className="text-hs-text-2">{z.hinweis ?? 'Bitte von Hand buchen.'}</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

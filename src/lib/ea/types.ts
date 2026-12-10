@@ -57,6 +57,10 @@ export const IMPORT_QUELLEN: Record<string, string> = {
   csv:          'CSV-Import',
   beleg:        'Beleg',
   dauerauftrag: 'Dauerauftrag',
+  rechnung:     'Rechnung',
+  eingangsrechnung: 'Eingangsrechnung',
+  software112:  'software:112',
+  stripe:       'Stripe',
 }
 
 export function typLabel(typ: string | null | undefined): string {

@@ -3,10 +3,13 @@ import { redirect } from 'next/navigation'
 import { CreditCard } from 'lucide-react'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getCurrentMembership, canAdmin } from '@/lib/auth/roles'
-import { s112AlleMandanten, s112NeueZahlungen, s112Konfiguriert, s112KeyDiagnose, type S112Mandant } from '@/lib/s112/admin'
+import { s112AlleMandanten, s112Konfiguriert, s112KeyDiagnose, type S112Mandant } from '@/lib/s112/admin'
+import { stripeKonfiguriert } from '@/lib/stripe/api'
+import { stripeBericht, stripeBerichtText, type StripeBericht } from '@/lib/stripe/bericht'
+import { fmtDatumZeit } from '@/lib/format'
 import { alleZeilen } from '@/lib/supabase/alleZeilen'
 import { Card, Hinweis, Tile } from '@/components/dashboard/ui'
-import { MandantenTabelle, SyncLeiste, type FirmaOption, type MandantRow } from './Software112Client'
+import { MandantenTabelle, OffeneBewegungen, StripeAbgleichLeiste, type FirmaOption, type MandantRow, type OffeneBewegung } from './Software112Client'
 
 export const metadata: Metadata = { title: 'software:112 Mandanten – Hohenstein Suite' }
 export const dynamic = 'force-dynamic'
@@ -28,17 +31,31 @@ export default async function Software112Page() {
 
   const konfiguriert = s112Konfiguriert()
   const supabase = await createSupabaseServerClient()
+  const stripeEingerichtet = stripeKonfiguriert()
 
   let mandanten: S112Mandant[] = []
-  let neueZahlungenAnzahl = 0
   let ladeFehler: string | null = null
   if (konfiguriert) {
-    try {
-      const [m, z] = await Promise.all([s112AlleMandanten(), s112NeueZahlungen()])
-      mandanten = m
-      neueZahlungenAnzahl = z.length
-    } catch (e) { ladeFehler = e instanceof Error ? e.message : String(e) }
+    try { mandanten = await s112AlleMandanten() }
+    catch (e) { ladeFehler = e instanceof Error ? e.message : String(e) }
   }
+
+  // Stripe-Buchungen (KAN-448): Stand und Bewegungen, die eine Handlung brauchen
+  let stripe: StripeBericht | null = null
+  let stripeFehler: string | null = null
+  let offeneBewegungen: OffeneBewegung[] = []
+  try {
+    stripe = await stripeBericht(supabase, membership.tenantId)
+    const { data: offenRaw, error: offenFehler } = await (supabase.from('stripe_bewegungen') as R)
+      .select('id, datum, betrag, status, stripe_customer_id, kunde_name, rechnungsnummer, hinweis')
+      .eq('tenant_id', membership.tenantId).in('status', ['nicht_zugeordnet', 'offen'])
+      .order('datum', { ascending: false }).order('erstellt_am', { ascending: false }).limit(50)
+    if (offenFehler) throw new Error(offenFehler.message)
+    offeneBewegungen = ((offenRaw ?? []) as R[]).map(b => ({
+      id: b.id, datum: b.datum, betrag: Number(b.betrag ?? 0), status: b.status,
+      kundeId: b.stripe_customer_id ?? null, kundeName: b.kunde_name ?? null, rechnungsnummer: b.rechnungsnummer ?? null, hinweis: b.hinweis ?? null,
+    }))
+  } catch (e) { stripeFehler = e instanceof Error ? e.message : String(e) }
 
   // PostgREST liefert pro Anfrage max. 1000 Zeilen - bei 5000+ Firmen im CRM
   // (ÖWM-Betriebssuche-Importe) wäre "Weingut ..." (nahe Ende der alphabetischen
@@ -66,8 +83,8 @@ export default async function Software112Page() {
           <h1 className="text-2xl">software:112 Mandanten</h1>
           <p className="text-[13.5px] text-hs-text-2 mt-1 max-w-[72ch]">
             Alle echten software:112-Mandanten mit Stripe-Status auf einen Blick – verknüpft mit der jeweiligen CRM-Firma.
-            Neue Zahlungen werden hier automatisch als E&A-Einnahme (Kategorie „Softwarelizenzen / SaaS") verbucht,
-            statt sie pro Mandant einzeln in software:112 nachzuschauen.
+            Stripe-Zahlungen bucht die Suite von selbst in die E&A (Einnahme mit Stripe-Rechnung als Beleg, Gebühr, Erstattung,
+            Auszahlung über das Konto „Stripe“) und ordnet sie der Firma zu.
           </p>
         </div>
       </div>
@@ -87,6 +104,28 @@ export default async function Software112Page() {
         </Hinweis>
       )}
 
+      <Card title="Stripe-Buchungen" right={<span className="text-[11.5px] text-hs-tertiary">
+        {stripe?.letztesEreignis ? `letztes Ereignis ${fmtDatumZeit(stripe.letztesEreignis)}` : 'noch kein Ereignis empfangen'}
+      </span>}>
+        <div className="space-y-3">
+          {!stripeEingerichtet && (
+            <Hinweis tone="warn">
+              Stripe ist für die Suite noch nicht eingerichtet – in Vercel <code className="font-mono">STRIPE_SECRET_KEY</code> (eingeschränkter Schlüssel, nur lesen) und{' '}
+              <code className="font-mono">STRIPE_WEBHOOK_SECRET</code> setzen und in Stripe den Webhook auf <code className="font-mono">/api/stripe/webhook</code> anlegen.
+            </Hinweis>
+          )}
+          {stripeFehler && <Hinweis tone="err">Stripe-Stand konnte nicht geladen werden: {stripeFehler}</Hinweis>}
+          {stripe && (
+            <p className="text-[13px] text-hs-text">
+              Letzte 24 Stunden: {stripeBerichtText(stripe)}
+              {stripe.fehlerEreignisse > 0 && <span className="text-hs-err-fg"> · {stripe.fehlerEreignisse} Ereignis{stripe.fehlerEreignisse === 1 ? '' : 'se'} nicht verarbeitet (der Abgleich holt sie nach)</span>}
+            </p>
+          )}
+          <StripeAbgleichLeiste eingerichtet={stripeEingerichtet} />
+          {!stripeFehler && <OffeneBewegungen zeilen={offeneBewegungen} firmen={firmen.map(f => ({ id: f.id, name: f.name }))} />}
+        </div>
+      </Card>
+
       {konfiguriert && !ladeFehler && (
         <>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -95,10 +134,6 @@ export default async function Software112Page() {
             <Tile label="Aktive Abos" value={`${aktiveAbos}`} />
             <Tile label="Gesperrt / gekündigt" value={`${gesperrt}`} tone={gesperrt > 0 ? 'warn' : undefined} />
           </div>
-
-          <Card title="Zahlungs-Sync" right={<span className="text-[11.5px] text-hs-tertiary">{neueZahlungenAnzahl} noch nicht verbucht</span>}>
-            <SyncLeiste neueAnzahl={neueZahlungenAnzahl} />
-          </Card>
 
           <Card title="Mandanten">
             <MandantenTabelle rows={rows} unverknuepfteFirmen={unverknuepfteFirmen} />

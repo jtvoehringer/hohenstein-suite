@@ -9,7 +9,8 @@ import Link from 'next/link'
 import { Sunrise, Activity, UserPlus, CheckCircle2, AlertTriangle, XCircle, ExternalLink, LifeBuoy } from 'lucide-react'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { fmtDatum } from '@/lib/format'
-import { s112Health, s112BenutzerAnmeldungen, type Ampel, type S112Health } from '@/lib/s112/health'
+import { s112Health, s112BenutzerAnmeldungen, type Ampel, type HealthPunkt, type S112Health } from '@/lib/s112/health'
+import { stripeBericht, stripeBerichtText } from '@/lib/stripe/bericht'
 import { s112Konfiguriert } from '@/lib/s112/admin'
 import { ladeSupportTickets, istOffen, istUeberfaellig, jiraLinks, type SupportTicket } from '@/lib/support/jira'
 import { crmZuordnungFuerTickets, type TicketZuordnung } from '@/lib/support/crm'
@@ -269,15 +270,36 @@ function SupportBlock({ s }: { s: SupportBericht }) {
   )
 }
 
+/** Zeile „Stripe: x Zahlungen, y fehlgeschlagen, z nicht zugeordnet“ (KAN-448) – ersetzt „Zahlungen zu verbuchen“ */
+async function stripePunkt(tenantId: string): Promise<HealthPunkt> {
+  try {
+    const b = await stripeBericht(await createSupabaseServerClient(), tenantId)
+    const auffaellig = b.fehlgeschlagen24h > 0 || b.nichtZugeordnet > 0 || b.offen > 0
+    return {
+      key: 'stripe', label: 'Stripe (24 h)', ampel: b.fehlerEreignisse > 0 ? 'err' : auffaellig ? 'warn' : 'ok', wert: stripeBerichtText(b), href: '/software112',
+      detail: b.fehlerEreignisse > 0 ? `${b.fehlerEreignisse} Ereignis${b.fehlerEreignisse === 1 ? '' : 'se'} nicht verarbeitet` : null,
+    }
+  } catch (e) {
+    return { key: 'stripe', label: 'Stripe (24 h)', ampel: 'warn', wert: 'Stand nicht ladbar', detail: e instanceof Error ? e.message : String(e), href: '/software112' }
+  }
+}
+
 export default async function MorgenberichtKarte({ tenantId }: { tenantId: string }) {
-  const [trials, support, health] = await Promise.all([
+  const [trials, support, healthRoh, stripe] = await Promise.all([
     ladeTrials(tenantId).catch(() => ({ zeilen: [] as TrialZeile[], aktiveZugaenge: 0, neu24h: 0 })),
     ladeSupport(tenantId).catch((): SupportBericht => ({ status: 'fehler' })),
     s112Health().catch((e): S112Health => ({
       konfiguriert: s112Konfiguriert(), gesamt: 'err', geprueftAm: new Date().toISOString(), ereignisse: [],
       punkte: [{ key: 'fehler', label: 'Healthcheck', ampel: 'err', wert: 'fehlgeschlagen', detail: e instanceof Error ? e.message : String(e) }],
     })),
+    stripePunkt(tenantId),
   ])
+  // Stripe-Zeile statt „Zahlungen zu verbuchen“ (die Suite bucht seit KAN-448 selbst); Gesamtampel neu bilden
+  const punkte = [...healthRoh.punkte.filter(p => p.key !== 'zahlungen'), stripe]
+  const health: S112Health = {
+    ...healthRoh, punkte,
+    gesamt: !healthRoh.konfiguriert ? healthRoh.gesamt : punkte.some(p => p.ampel === 'err') ? 'err' : punkte.some(p => p.ampel === 'warn') ? 'warn' : 'ok',
+  }
   const a = AMPEL[health.gesamt]
   const sa = supportAmpel(support)
   const geprueft = new Date(health.geprueftAm).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })

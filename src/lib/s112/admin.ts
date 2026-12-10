@@ -192,9 +192,9 @@ export async function s112LetzteAnmeldungen(userIds: string[]): Promise<Map<stri
 // Rückmeldung 31.8.2026 ("Zahlungstracking in die Hohenstein Suite übernehmen,
 // bei 200 Mandanten gehen wir sonst bei Abstimmungsarbeiten unter"): erweitert
 // die bisher demo-only Anbindung um Lesezugriff auf ALLE echten software:112-
-// Mandanten (Stripe-Status) sowie das Zahlungs-Log aus Migration 183 dort.
-// Schreibend wird ausschließlich hs_verbucht_am gesetzt (s112MarkiereVerbucht) -
-// alles andere in software:112 bleibt unangetastet.
+// Mandanten (Stripe-Status). Die Zahlungen selbst bucht die Suite seit KAN-448
+// direkt aus Stripe (src/lib/stripe); im Zahlungs-Log von software:112 wird dabei
+// nur hs_verbucht_am gesetzt - alles andere dort bleibt unangetastet.
 
 export type S112Mandant = {
   id: string
@@ -224,44 +224,4 @@ export async function s112AlleMandanten(): Promise<S112Mandant[]> {
     stripe_plan:                (t.stripe_plan as string | null) ?? null,
     stripe_current_period_end:  (t.stripe_current_period_end as string | null) ?? null,
   }))
-}
-
-export type S112ZahlungLogEintrag = {
-  id: string
-  tenant_id: string
-  stripe_invoice_id: string
-  betrag_brutto: number
-  waehrung: string
-  bezahlt_am: string
-  periode_start: string | null
-  periode_ende: string | null
-}
-
-/** Noch nicht in der Hohenstein Suite verbuchte Zahlungen (stripe_zahlungen_log, hs_verbucht_am IS NULL) */
-export async function s112NeueZahlungen(): Promise<S112ZahlungLogEintrag[]> {
-  if (!s112Konfiguriert()) return []
-  const { data, error } = await (s112Admin().from('stripe_zahlungen_log') as any)
-    .select('id, tenant_id, stripe_invoice_id, betrag_brutto, waehrung, bezahlt_am, periode_start, periode_ende')
-    .is('hs_verbucht_am', null)
-    .order('bezahlt_am')
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as R[]).map(z => ({
-    id:                z.id as string,
-    tenant_id:         z.tenant_id as string,
-    stripe_invoice_id: z.stripe_invoice_id as string,
-    betrag_brutto:     Number(z.betrag_brutto ?? 0),
-    waehrung:          (z.waehrung as string) ?? 'eur',
-    bezahlt_am:        z.bezahlt_am as string,
-    periode_start:     (z.periode_start as string | null) ?? null,
-    periode_ende:      (z.periode_ende as string | null) ?? null,
-  }))
-}
-
-/** Log-Zeilen als in der Hohenstein Suite verbucht markieren (nach erfolgreicher ea_transaktionen-Buchung) */
-export async function s112MarkiereVerbucht(logIds: string[]): Promise<void> {
-  if (logIds.length === 0 || !s112Konfiguriert()) return
-  const { error } = await (s112Admin().from('stripe_zahlungen_log') as any)
-    .update({ hs_verbucht_am: new Date().toISOString() })
-    .in('id', logIds)
-  if (error) throw new Error(error.message)
 }
