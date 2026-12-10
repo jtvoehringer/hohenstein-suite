@@ -212,7 +212,8 @@ export default async function BuchhaltungPage({ searchParams }: { searchParams: 
                   <tr key={b.id} id={`b-${b.id}`}
                     className={`border-b border-hs-line last:border-0 transition-colors ${markiert ? 'bg-hs-blue-50' : 'hover:bg-hs-bg/60'}`}>
                     <td className="px-4 py-2.5 whitespace-nowrap text-hs-text-1 font-mono tabular-nums text-[13px]">{fmtDatum(b.datum)}</td>
-                    <td className="px-4 py-2.5">
+                    {/* max-w-0 + w-full: die Spalte nimmt den Rest der Breite und kürzt lange Texte, statt die Tabelle zu sprengen */}
+                    <td className="px-4 py-2.5 max-w-0 w-full min-w-[14rem]">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${b.typ === 'einnahme' ? 'bg-hs-ok' : 'bg-hs-grey'}`} />
                         <Link href={`/buchhaltung/${b.id}`} className="font-medium text-hs-text hover:text-hs-blue-700 truncate">{b.beschreibung}</Link>
@@ -238,7 +239,7 @@ export default async function BuchhaltungPage({ searchParams }: { searchParams: 
                         {[b.belegnummer, (b.firmen as R | null)?.name, b.import_quelle && b.import_quelle !== 'manuell' ? IMPORT_QUELLEN[b.import_quelle] : null].filter(Boolean).join(' · ')}
                       </p>
                     </td>
-                    <td className="px-4 py-2.5 text-hs-text-1 text-[13px]">
+                    <td className="px-4 py-2.5 text-hs-text-1 text-[13px] min-w-[9rem]">
                       {(b.ea_kategorien as R | null)?.name ?? <span className="text-hs-tertiary">–</span>}
                       {Number(b.abzugsfaehig_pct ?? 100) < 100 && (
                         <span className="pill bg-hs-warn-bg text-hs-warn-fg ml-1.5" title="Eingeschränkt abzugsfähig">{b.abzugsfaehig_pct} %</span>
@@ -248,7 +249,7 @@ export default async function BuchhaltungPage({ searchParams }: { searchParams: 
                     <td className="px-4 py-2.5 betrag text-hs-text-2 text-[13px]">{b.ust_satz} %</td>
                     <td className="px-4 py-2.5 betrag text-hs-text-1">{fmtEuroMitZeichen(b.betrag_netto)}</td>
                     <td className={`px-4 py-2.5 betrag font-semibold ${betragKlasse(b.typ)}`}>{fmtEuroMitZeichen(b.betrag_brutto)}</td>
-                    <td className="px-3 py-2.5">
+                    <td className="px-3 py-2.5 whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1">
                         <Link href={`/buchhaltung/${b.id}`} title={b.is_locked ? 'Anzeigen' : 'Bearbeiten'}
                           className="p-1.5 rounded-md text-hs-text-2 hover:text-hs-blue-700 hover:bg-hs-blue-50">

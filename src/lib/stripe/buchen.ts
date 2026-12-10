@@ -82,6 +82,18 @@ export async function findeFirma(k: StripeKontext, kundeId: string | null, kunde
   if (error) throw new Error('Firma zum Stripe-Kunden nicht ladbar: ' + error.message)
   if (direkt) return treffer(direkt as R)
 
+  // Eine Firma kann mehrere Stripe-Kunden haben (z. B. zweite Bestellung mit anderer Anmeldung), an der
+  // Firma steht aber nur einer: weitere Kunden erkennt die Suite an einer früher zugeordneten Bewegung
+  const { data: fruehere, error: fFehler } = await (k.admin.from('stripe_bewegungen') as Admin)
+    .select('firma_id').eq('tenant_id', k.tenantId).eq('stripe_customer_id', kundeId).eq('status', 'gebucht').limit(20)
+  if (fFehler) throw new Error('Frühere Zuordnung des Stripe-Kunden nicht ladbar: ' + fFehler.message)
+  const fruehereFirma = ((fruehere ?? []) as R[]).map(b => b.firma_id as string | null).find(Boolean)
+  if (fruehereFirma) {
+    const { data: f, error: e } = await q().eq('id', fruehereFirma).maybeSingle()
+    if (e) throw new Error('Firma der früheren Zuordnung nicht ladbar: ' + e.message)
+    if (f) return treffer(f as R)
+  }
+
   const merken = async (f: R): Promise<FirmaTreffer> => {
     if (!f.stripe_customer_id) {
       const { error: e } = await (k.admin.from('firmen') as Admin)
@@ -414,13 +426,15 @@ async function merke(k: StripeKontext, bt: R, art: BewegungsArt, m: Merkzettel):
  * Nicht zugeordnete Bewegungen erneut zuordnen (nach dem Verknüpfen einer Firma bzw. im täglichen
  * Abgleich): Firma an den Buchungen und der Bewegung nachtragen, Aufgabe erledigen.
  */
-export async function ordneOffeneZu(k: StripeKontext): Promise<number> {
+export async function ordneOffeneZu(k: StripeKontext, fest?: { kundeId: string; firma: FirmaTreffer }): Promise<number> {
   const { data, error } = await (k.admin.from('stripe_bewegungen') as Admin)
     .select('id, bt_id, stripe_customer_id, buchung_ref, aufgabe_id')
     .eq('tenant_id', k.tenantId).eq('status', 'nicht_zugeordnet').order('erstellt_am').limit(500)
   if (error) throw new Error('Offene Zuordnungen nicht ladbar: ' + error.message)
   let zugeordnet = 0
   const jeKunde = new Map<string, FirmaTreffer | null>()
+  // Von Hand gewählte Firma für einen Kunden (Seite software:112) – gilt vor der automatischen Suche
+  if (fest) jeKunde.set(fest.kundeId, fest.firma)
   for (const b of (data ?? []) as R[]) {
     const kundeId = b.stripe_customer_id as string | null
     if (!kundeId) continue

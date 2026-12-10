@@ -47,7 +47,9 @@ export function stripeBerichtText(b: StripeBericht): string {
 
 export type StripeRechnung = {
   id: string; nummer: string | null; datum: string; betrag: number; offen: number
-  status: 'bezahlt' | 'offen' | 'ueberfaellig' | 'entwurf' | 'storniert' | 'uneinbringlich'
+  /** Erstatteter Betrag der Zahlung (0 = nichts erstattet) */
+  erstattet: number
+  status: 'bezahlt' | 'erstattet' | 'teilerstattet' | 'offen' | 'ueberfaellig' | 'entwurf' | 'storniert' | 'uneinbringlich'
   url: string | null
 }
 export type KundenAbrechnung = { rechnungen: StripeRechnung[]; offenerBetrag: number; paket: string | null; aboStatus: string | null }
@@ -63,16 +65,19 @@ export async function kundenAbrechnung(kundeId: string): Promise<KundenAbrechnun
   if (treffer && treffer.bis > Date.now()) return treffer.wert
   const api = stripeApi()
   const [rechnungen, abos] = await Promise.all([
-    api.get('/invoices', { customer: kundeId, limit: 12 }),
+    api.get('/invoices', { customer: kundeId, limit: 12, expand: ['data.charge'] }),
     api.get('/subscriptions', { customer: kundeId, status: 'all', limit: 5 }),
   ])
   const jetzt = Date.now() / 1000
   const liste: StripeRechnung[] = ((rechnungen.data ?? []) as R[]).map(r => {
-    const status: StripeRechnung['status'] = r.status === 'paid' ? 'bezahlt' : r.status === 'draft' ? 'entwurf' : r.status === 'void' ? 'storniert'
+    const gesamt = Number(r.total ?? 0)
+    const erstattetCent = typeof r.charge === 'object' && r.charge ? Number(r.charge.amount_refunded ?? 0) : 0
+    const status: StripeRechnung['status'] = r.status === 'paid'
+      ? (erstattetCent > 0 ? (erstattetCent >= gesamt ? 'erstattet' : 'teilerstattet') : 'bezahlt') : r.status === 'draft' ? 'entwurf' : r.status === 'void' ? 'storniert'
       : r.status === 'uncollectible' ? 'uneinbringlich' : r.due_date && Number(r.due_date) < jetzt || Number(r.attempt_count ?? 0) > 0 ? 'ueberfaellig' : 'offen'
     return {
       id: r.id, nummer: r.number ?? null, datum: new Date(Number(r.created) * 1000).toISOString(),
-      betrag: Number(r.total ?? 0) / 100, offen: r.status === 'open' ? Number(r.amount_remaining ?? 0) / 100 : 0, status,
+      betrag: gesamt / 100, erstattet: erstattetCent / 100, offen: r.status === 'open' ? Number(r.amount_remaining ?? 0) / 100 : 0, status,
       url: r.hosted_invoice_url ?? null,
     }
   })
