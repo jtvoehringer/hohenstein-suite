@@ -1,10 +1,19 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { alteAdresseZiel } from '@/lib/app/alteAdresse'
 
 // Routen, die OHNE Login erreichbar sind
 const PUBLIC_ROUTES = ['/login', '/auth/callback', '/auth/invite', '/auth/update-password', '/api/cron/', '/api/public/', '/installieren', '/manifest.webmanifest']
 
 export async function proxy(request: NextRequest) {
+  // Frühere Adresse der Suite → neue Hauptadresse (308, Pfad bleibt; /api ausgenommen)
+  const umzug = alteAdresseZiel(
+    request.headers.get('x-forwarded-host') ?? request.headers.get('host'),
+    request.nextUrl.pathname,
+    request.nextUrl.search,
+  )
+  if (umzug) return NextResponse.redirect(umzug, 308)
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
