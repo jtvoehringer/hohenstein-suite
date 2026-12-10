@@ -71,7 +71,7 @@
 - Slack: Symbol in der Kopfleiste neben der Glocke öffnet den Team-Channel (Workspace icp-consultants.slack.com; Deep-Link `slack://channel`, Fallback `…/archives/<Channel>`; IDs in `Topbar.tsx`).
 - Passkeys (wie software:112 KAN-287): Supabase-Passkeys (Beta, supabase-js ≥ 2.116, Browser-Client mit `auth.experimental.passkey`),
   Knopf „Mit Passkey anmelden“ auf /login, Einrichten/Entfernen im Profil (`profil/PasskeyVerwaltung.tsx`, `src/lib/auth/passkey.ts`);
-  im Supabase-Dashboard unter Authentication → Passkeys mit RP-ID `hohenstein-suite.vercel.app` freizuschalten.
+  im Supabase-Dashboard unter Authentication → Passkeys mit RP-ID und Origin `suite.hohenstein-partner.at` freigeschaltet (seit 10.12.2026; Passkeys gelten nur unter dieser Adresse).
 - Support (/support, Bereich „Support“): Tickets aus Jira Service Management (jorgena.atlassian.net, Projekt `SUP` „software112 Support“)
   über die REST-API (`src/lib/support/jira.ts`, 60 s gecacht; Jira ist nicht per iframe einbettbar) – Kennzahlen, Ansichten
   Offen/Ohne Bearbeiter/Erledigt/Alle, Klick öffnet das Ticket in Jira. Tickets kommen v. a. aus software:112 („Problem melden“, KAN-230:
@@ -80,10 +80,10 @@
   s112-Mandant gleichen Namens → Firma bzw. CRM-Firma gleichen Namens, sonst Melder-E-Mail → Kontakt/Firma;
   Karte „Support-Tickets“ auf Firmen-/Kontakt-Detailseiten (`components/support/SupportTicketsKarte.tsx`, Suspense-Slot `supportKarte`).
   Env: `JIRA_EMAIL`, `JIRA_API_TOKEN` (Agent im Projekt), optional `JIRA_SITE_URL`, `JIRA_SUPPORT_PROJECT`, `JIRA_CLOUD_ID` (Service-Konto, scoped Token).
-- Adresse der Suite (KAN-446): Links in E-Mails entstehen aus `NEXT_PUBLIC_APP_URL`; nach dem Umzug auf `suite.hohenstein-partner.at` leitet der Proxy
+- Adresse der Suite (KAN-446): seit 10.12.2026 `https://suite.hohenstein-partner.at` (CNAME bei World4You, Nameserver bleiben dort). Links in E-Mails entstehen aus `NEXT_PUBLIC_APP_URL`; der Proxy leitet
   die in `SUITE_ALTE_HOSTS` genannten früheren Hosts mit 308 dorthin weiter (`src/lib/app/alteAdresse.ts`, `/api` ausgenommen – Website-Formular,
-  Cron und Webhooks). Beim Wechsel mitziehen: Supabase Auth (Site URL, Redirect-URLs, Passkey-RP-ID – Passkeys neu anlegen), `TRIAL_ALLOWED_ORIGINS`
-  bleibt, Website (`assets/site.js` `API_BASE` und `connect-src` in `.htaccess`).
+  Cron und Webhooks; `hohenstein-suite.vercel.app` bleibt dafür erreichbar). Bei einem Adresswechsel mitziehen: Supabase Auth (Site URL, Redirect-URLs,
+  Passkey-RP-ID und -Origin – Passkeys neu anlegen), Website (`assets/site.js` `API_BASE` und `connect-src` in `.htaccess`); `TRIAL_ALLOWED_ORIGINS` bleibt.
 - PWA: Manifest `src/app/manifest.ts`, Apple-Metadaten in `src/app/layout.tsx`, öffentliche Installationsanleitung /installieren (Link fürs Team).
 - PDF-Anhänge (Migrationen `beleg_anhaenge_rechnungen`, `anhaenge_anlagen_dauerauftraege`): E&A-Buchungen und Eingangsrechnungen hängen Belege über
   `ea_belege` (Bucket `ea-belege`, Upload /api/buchhaltung/belege mit `transaktion_id` bzw. `eingangsrechnung_id`, ohne KI, max. 4 MB; Öffnen über

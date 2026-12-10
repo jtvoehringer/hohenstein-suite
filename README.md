@@ -19,8 +19,8 @@ IBM Plex Sans/Mono, Markenblau #77A6E7) – „powered by ICP Solutions".
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://usvniwfqozqkxdhjjumm.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API → anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API → service_role (nur Server: Einladungen, Cron) |
-| `NEXT_PUBLIC_APP_URL` | Hauptadresse der Suite für Links in E-Mails, z.B. `https://hohenstein-suite.vercel.app`; nach dem Umzug (KAN-446) `https://suite.hohenstein-partner.at` |
-| `SUITE_ALTE_HOSTS` | optional, erst nach dem Umzug: frühere Hosts, kommagetrennt (z.B. `hohenstein-suite.vercel.app`) – Aufrufe dort leitet der Proxy mit 308 auf `NEXT_PUBLIC_APP_URL` weiter, `/api` ausgenommen (`src/lib/app/alteAdresse.ts`) |
+| `NEXT_PUBLIC_APP_URL` | Hauptadresse der Suite für Links in E-Mails: `https://suite.hohenstein-partner.at` (seit 10.12.2026, KAN-446) |
+| `SUITE_ALTE_HOSTS` | frühere Hosts, kommagetrennt (`hohenstein-suite.vercel.app`) – Aufrufe dort leitet der Proxy mit 308 auf `NEXT_PUBLIC_APP_URL` weiter, `/api` ausgenommen (`src/lib/app/alteAdresse.ts`) |
 | `EMAIL_CRYPT_SECRET` | langer Zufallsstring (Verschlüsselung der IMAP/SMTP-Passwörter) |
 | `CRON_SECRET` | Zufallsstring – Vercel sendet ihn beim Cron-Aufruf mit |
 | `ANTHROPIC_API_KEY` | optional: Beleg-Erkennung (OCR) |
