@@ -80,6 +80,10 @@
   s112-Mandant gleichen Namens → Firma bzw. CRM-Firma gleichen Namens, sonst Melder-E-Mail → Kontakt/Firma;
   Karte „Support-Tickets“ auf Firmen-/Kontakt-Detailseiten (`components/support/SupportTicketsKarte.tsx`, Suspense-Slot `supportKarte`).
   Env: `JIRA_EMAIL`, `JIRA_API_TOKEN` (Agent im Projekt), optional `JIRA_SITE_URL`, `JIRA_SUPPORT_PROJECT`, `JIRA_CLOUD_ID` (Service-Konto, scoped Token).
+- Adresse der Suite (KAN-446): Links in E-Mails entstehen aus `NEXT_PUBLIC_APP_URL`; nach dem Umzug auf `suite.hohenstein-partner.at` leitet der Proxy
+  die in `SUITE_ALTE_HOSTS` genannten früheren Hosts mit 308 dorthin weiter (`src/lib/app/alteAdresse.ts`, `/api` ausgenommen – Website-Formular,
+  Cron und Webhooks). Beim Wechsel mitziehen: Supabase Auth (Site URL, Redirect-URLs, Passkey-RP-ID – Passkeys neu anlegen), `TRIAL_ALLOWED_ORIGINS`
+  bleibt, Website (`assets/site.js` `API_BASE` und `connect-src` in `.htaccess`).
 - PWA: Manifest `src/app/manifest.ts`, Apple-Metadaten in `src/app/layout.tsx`, öffentliche Installationsanleitung /installieren (Link fürs Team).
 - PDF-Anhänge (Migrationen `beleg_anhaenge_rechnungen`, `anhaenge_anlagen_dauerauftraege`): E&A-Buchungen und Eingangsrechnungen hängen Belege über
   `ea_belege` (Bucket `ea-belege`, Upload /api/buchhaltung/belege mit `transaktion_id` bzw. `eingangsrechnung_id`, ohne KI, max. 4 MB; Öffnen über
