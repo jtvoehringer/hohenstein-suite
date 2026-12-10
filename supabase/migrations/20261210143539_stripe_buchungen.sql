@@ -1,6 +1,4 @@
 -- KAN-448: Stripe-Abrechnungen automatisch in die E&A buchen und dem Kunden im CRM zuordnen.
--- ENTWURF – wird per Supabase-MCP `apply_migration` (Name `stripe_buchungen`) eingespielt und danach
--- unter supabase/migrations/<version>_stripe_buchungen.sql abgelegt.
 --
 -- Grundregel: jede Stripe-Bewegung (Balance Transaction) verändert das Konto „Stripe“ um ihren
 -- Nettobetrag – Zahlung = Einnahme + Gebühr als Ausgabe, Erstattung = Einnahme mit negativem
