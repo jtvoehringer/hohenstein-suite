@@ -86,6 +86,19 @@
   /api/buchhaltung/belege/[id]); beim Bezahlen einer Eingangsrechnung wandern ihre Belege an die E&A-Ausgabe, Zahlung zurücknehmen löst sie wieder.
   Komponente `components/ea/BuchungBelege.tsx` (Buchungsformular, Eingangsrechnungs-Dialog). Fakturierungsbelege (Rechnung/Angebot/Gutschrift),
   Anlagen und Daueraufträge nutzen die Datencenter-Ablage (`ablage_dateien.beleg_id/anlage_id/dauerauftrag_id`; `DateienKarte` bzw. `components/ui/AnhangFeld.tsx`).
+- Stripe-Buchungen (KAN-448, `src/lib/stripe/`): Zahlungen der software:112-Kunden (Stripe-Konto der OG) werden ohne Handgriff in die E&A gebucht.
+  Webhook /api/stripe/webhook (eigene Signaturprüfung, Ereignis-ID eindeutig in `stripe_ereignisse`, bei Fehler 500 → Stripe stellt erneut zu) lädt die
+  Objekte immer frisch per REST (`api.ts`, feste API-Version, kein SDK) und bucht je Balance-Transaction (`buchen.ts`, `stripe_bewegungen`): Zahlung =
+  Einnahme(n) je Erlösart/Steuersatz am Zahlungstag (Kategorien „SaaS Erlöse software:112“ bzw. „Erlöse aus Premium-Support software:112“, Preis-IDs in
+  `STRIPE_PRICE_PREMIUM_SUPPORT`) samt Stripe-Rechnungs-PDF als Beleg und Firma, Gebühr = Ausgabe „Zahlungsgebühren“ (0 %, Reverse Charge nur als Notiz
+  vorbereitet), Erstattung/Rückbuchung = Einnahme mit negativem Betrag (nur `import_quelle='stripe'`), Auszahlung = Umbuchung Konto „Stripe“ → Bank
+  (`konto_umbuchungen.stripe_ref`). Jede Bewegung verändert das Konto „Stripe“ genau um ihr Netto; im abgeschlossenen Zeitraum wird am heutigen Tag gebucht.
+  Idempotenz über `ea_transaktionen.bank_ref` (`stripe:<in_…|ch_…|bt_…>`). Firma über `firmen.stripe_customer_id`, sonst Kunden-Metadaten `tenant_id` →
+  `firmen.s112_tenant_id`, sonst Kundennummer; ohne Treffer Status „nicht zugeordnet“ + Aufgabe, Zuordnung von Hand unter /software112 (Karte
+  „Stripe-Buchungen“). Fehlgeschlagene Zahlung: keine Buchung, Aktivität + Aufgabe für den Account Manager. Täglicher Abgleich /api/cron/stripe-abgleich
+  (14 Tage; `?seit=JJJJ-MM-TT` für den einmaligen Import). CRM-Karte „Abrechnung“ (`components/stripe/AbrechnungKarte.tsx`), Morgenbericht-Zeile „Stripe“.
+  Rechenregeln in Cent in `plan.ts`. Env: `STRIPE_SECRET_KEY` (eingeschränkter Schlüssel, nur lesend), `STRIPE_WEBHOOK_SECRET`, optional `STRIPE_TENANT_ID`.
+  Tests: `npm test` (node:test, Attrappen in `scripts/tests/attrappen.mjs`) – nach jeder Änderung an `src/lib/stripe` ausführen.
 - Verbindlichkeiten: `eingangsrechnungen` (/rechnungen/verbindlichkeiten); Bezahlen bucht E&A-Ausgabe (`import_quelle='eingangsrechnung'`),
   Zahlung zurücknehmen löscht sie (nur wenn nicht gesperrt). Fällige Eingangs-/überfällige Ausgangsrechnungen erscheinen in der Hinweis-Glocke.
 

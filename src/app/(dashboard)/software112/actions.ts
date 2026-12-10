@@ -4,14 +4,17 @@
 // Rückmeldung 31.8.2026 ("Zahlungstracking in die Hohenstein Suite übernehmen
 // und bei den Kunden im E&A-Modul anhängen, bei 200 Mandanten gehen wir sonst
 // bei Abstimmungsarbeiten unter"): Admin-only wie der Demo-Bereich. Verknüpft
-// software:112-Mandanten mit CRM-Firmen und bucht neue Stripe-Zahlungen
-// (stripe_zahlungen_log im software:112-Projekt) automatisch als E&A-Einnahme.
+// software:112-Mandanten mit CRM-Firmen; die Stripe-Zahlungen bucht die Suite
+// seit KAN-448 selbst (Webhook + täglicher Abgleich, src/lib/stripe).
 
 import { revalidatePath } from 'next/cache'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getCurrentMembership, canAdmin } from '@/lib/auth/roles'
-import { ladeKategorien, pruefeZeitraumOffen } from '@/lib/ea/server'
-import { s112NeueZahlungen, s112MarkiereVerbucht, type S112ZahlungLogEintrag } from '@/lib/s112/admin'
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { heuteWien, plusTage } from '@/lib/datum/wien'
+import { stripeApi, stripeKonfiguriert } from '@/lib/stripe/api'
+import { ladeStripeKontext, ordneOffeneZu, stripeTenantId } from '@/lib/stripe/buchen'
+import { stripeAbgleich, type AbgleichErgebnis } from '@/lib/stripe/ereignisse'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>
@@ -92,71 +95,43 @@ export async function firmaAusMandantAnlegenAction(s112TenantId: string, name: s
   } catch (e) { return fehler(e) }
 }
 
-export type SyncErgebnis = { gebucht: number; uebersprungen: number; nichtVerknuepft: number; fehlermeldungen: string[] }
+// ── Stripe-Buchungen (KAN-448) ────────────────────────────────────────────────
+// Zahlungen bucht die Suite selbst: Stripe meldet jedes Ereignis an /api/stripe/webhook, der tägliche
+// Abgleich (/api/cron/stripe-abgleich) holt Verlorenes nach. Hier nur der Abgleich auf Knopfdruck und
+// die Zuordnung eines Stripe-Kunden, den die Suite keiner Firma zuordnen konnte.
 
-/**
- * Neue Zahlungen aus stripe_zahlungen_log als E&A-Einnahme buchen (Kategorie
- * "Softwarelizenzen / SaaS", bereits als Standardkategorie vorhanden). Mandanten
- * ohne verknüpfte Firma werden übersprungen und bleiben für den nächsten Lauf
- * stehen; ebenso Zahlungen in einem bereits per Monatsabschluss/UVA gesperrten
- * Zeitraum (dort ist ohnehin nur noch eine manuelle, dokumentierte Nachbuchung
- * sinnvoll). bank_ref = "stripe:<invoice_id>" sichert zusätzlich zum
- * hs_verbucht_am-Flag in software:112 gegen Doppelbuchung ab.
- */
-export async function synchronisiereZahlungenAction(): Promise<Ergebnis<SyncErgebnis>> {
+/** Abgleich der letzten 14 Tage sofort ausführen (wie der tägliche Lauf) */
+export async function stripeAbgleichAction(): Promise<Ergebnis<AbgleichErgebnis>> {
   try {
-    const { supabase, tenantId, userId } = await ctx()
-    const neue = await s112NeueZahlungen()
-    if (neue.length === 0) return { ok: true, data: { gebucht: 0, uebersprungen: 0, nichtVerknuepft: 0, fehlermeldungen: [] } }
-
-    const [{ data: firmenRaw }, kategorien] = await Promise.all([
-      (supabase.from('firmen') as R).select('id, name, s112_tenant_id').eq('tenant_id', tenantId).not('s112_tenant_id', 'is', null),
-      ladeKategorien(supabase, tenantId),
-    ])
-    const firmaJeMandant = new Map<string, { id: string; name: string }>()
-    for (const f of (firmenRaw ?? []) as R[]) firmaJeMandant.set(f.s112_tenant_id as string, { id: f.id as string, name: f.name as string })
-    const kategorie = kategorien.find(k => k.name === 'Softwarelizenzen / SaaS') ?? kategorien.find(k => k.typ === 'einnahme') ?? null
-
-    let gebucht = 0, uebersprungen = 0, nichtVerknuepft = 0
-    const fehlermeldungen: string[] = []
-    const verbuchtIds: string[] = []
-
-    for (const z of neue as S112ZahlungLogEintrag[]) {
-      const firma = firmaJeMandant.get(z.tenant_id)
-      if (!firma) { nichtVerknuepft++; continue }
-
-      const datum = z.bezahlt_am.slice(0, 10)
-      const pruef = await pruefeZeitraumOffen(supabase, tenantId, datum)
-      if (!pruef.offen) { uebersprungen++; continue }
-
-      const ustSatz = 20
-      const nettoBetrag = Math.round((z.betrag_brutto / (1 + ustSatz / 100)) * 100) / 100
-      const periodeTxt = z.periode_start && z.periode_ende
-        ? `${z.periode_start.slice(0, 10)}–${z.periode_ende.slice(0, 10)}`
-        : datum
-
-      const { error } = await (supabase.from('ea_transaktionen') as R).insert({
-        tenant_id: tenantId, typ: 'einnahme', datum, beschreibung: `software:112-Abo ${firma.name} (${periodeTxt})`,
-        kategorie_id: kategorie?.id ?? null, firma_id: firma.id,
-        betrag_netto: nettoBetrag, ust_satz: ustSatz, abzugsfaehig_pct: 100,
-        belegnummer: z.stripe_invoice_id, bank_ref: `stripe:${z.stripe_invoice_id}`,
-        import_quelle: 'software112', erstellt_von: userId,
-      })
-      if (error) {
-        if ((error as R).code === '23505') {
-          // bereits verbucht (bank_ref-Kollision) – nur das Flag in software:112 nachziehen
-          verbuchtIds.push(z.id)
-        } else {
-          fehlermeldungen.push(`${firma.name}: ${(error as R).message}`)
-        }
-        continue
-      }
-      gebucht++
-      verbuchtIds.push(z.id)
-    }
-
-    if (verbuchtIds.length > 0) await s112MarkiereVerbucht(verbuchtIds)
+    const { tenantId } = await ctx()
+    if (tenantId !== stripeTenantId()) return { ok: false, fehler: 'Stripe bucht nur in den Mandanten der Hohenstein Partner OG.' }
+    if (!stripeKonfiguriert()) return { ok: false, fehler: 'Stripe ist noch nicht eingerichtet (STRIPE_SECRET_KEY fehlt in Vercel).' }
+    const data = await stripeAbgleich(createSupabaseAdminClient(), stripeApi(), tenantId, plusTage(heuteWien(), -14))
     neuSetzen()
-    return { ok: true, data: { gebucht, uebersprungen, nichtVerknuepft, fehlermeldungen } }
+    revalidatePath('/buchhaltung')
+    return { ok: true, data }
+  } catch (e) { return fehler(e) }
+}
+
+/** Stripe-Kunden einer Firma zuordnen – die bereits gebuchten Zahlungen dieses Kunden werden nachgezogen */
+export async function ordneStripeKundeZuAction(stripeKundeId: string, firmaId: string): Promise<Ergebnis<{ nachgezogen: number }>> {
+  try {
+    const { supabase, tenantId } = await ctx()
+    if (!/^cus_[A-Za-z0-9]+$/.test(stripeKundeId)) return { ok: false, fehler: 'Ungültige Stripe-Kunden-ID.' }
+    const { data: aktualisiert, error } = await (supabase.from('firmen') as R)
+      .update({ stripe_customer_id: stripeKundeId }).eq('id', firmaId).eq('tenant_id', tenantId).select('id')
+    if (error) {
+      if ((error as R).code === '23505') return { ok: false, fehler: 'Dieser Stripe-Kunde ist bereits einer anderen Firma zugeordnet.' }
+      return { ok: false, fehler: (error as R).message }
+    }
+    if (!aktualisiert || (aktualisiert as R[]).length === 0) return { ok: false, fehler: 'Zuordnung wurde nicht gespeichert (keine Berechtigung oder Firma nicht mehr vorhanden).' }
+    let nachgezogen = 0
+    if (stripeKonfiguriert() && tenantId === stripeTenantId()) {
+      const admin = createSupabaseAdminClient()
+      nachgezogen = await ordneOffeneZu(await ladeStripeKontext(admin, stripeApi(), tenantId))
+    }
+    neuSetzen()
+    revalidatePath('/buchhaltung')
+    return { ok: true, data: { nachgezogen } }
   } catch (e) { return fehler(e) }
 }
