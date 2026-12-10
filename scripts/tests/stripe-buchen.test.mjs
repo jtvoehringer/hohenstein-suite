@@ -5,7 +5,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { empfangeEreignis, stripeAbgleich } from '@/lib/stripe/ereignisse'
-import { ladeStripeKontext, ordneOffeneZu } from '@/lib/stripe/buchen'
+import { findeFirma, ladeStripeKontext, ordneOffeneZu } from '@/lib/stripe/buchen'
 import { grunddaten, kontoSaldo, stripeAttrappe, supabaseAttrappe, TENANT } from './attrappen.mjs'
 
 const T0 = Date.UTC(2026, 11, 10, 9, 0) / 1000   // 10.12.2026 10:00 Wien
@@ -150,6 +150,27 @@ test('Zahlung ohne Firma: gebucht, „nicht zugeordnet“ samt Aufgabe – nach 
   assert.deepEqual(db.tabellen.ea_transaktionen.map(t => t.firma_id), ['firma_1', 'firma_1', null])   // Gebühr bleibt ohne Firma
   assert.equal(db.tabellen.stripe_bewegungen[0].status, 'gebucht')
   assert.equal(db.tabellen.aufgaben[0].status, 'erledigt')
+})
+
+test('Zweiter Stripe-Kunde derselben Firma: von Hand zugeordnet, die erste Verknüpfung bleibt, später erkennt ihn die Suite wieder', async () => {
+  const start = grunddaten()
+  start.firmen[0].s112_tenant_id = null
+  start.firmen[0].produkte = []
+  start.firmen[0].stripe_customer_id = 'cus_anderer'   // die Firma hat schon einen anderen Stripe-Kunden
+  const db = supabaseAttrappe(start)
+  const api = stripeAttrappe(stripeWelt())
+  await empfangeEreignis(db.admin, api, TENANT, ereignis('evt_1', 'invoice.paid', 'in_1'))
+  assert.equal(db.tabellen.stripe_bewegungen[0].status, 'nicht_zugeordnet')
+
+  const k = await ladeStripeKontext(db.admin, api, TENANT)
+  const zugeordnet = await ordneOffeneZu(k, { kundeId: 'cus_1', firma: { id: 'firma_1', name: 'Weingut Muster', accountManager: null } })
+  assert.equal(zugeordnet, 1)
+  assert.equal(db.tabellen.stripe_bewegungen[0].firma_id, 'firma_1')
+  assert.equal(db.tabellen.firmen[0].stripe_customer_id, 'cus_anderer')
+
+  // Nächste Bewegung desselben Kunden: Firma über die frühere Zuordnung
+  const firma = await findeFirma(k, 'cus_1', { id: 'cus_1', metadata: {} })
+  assert.equal(firma?.id, 'firma_1')
 })
 
 test('Zuordnung über die Kundennummer, wenn der Mandant nicht verknüpft ist', async () => {

@@ -12,6 +12,8 @@ type R = Record<string, any>
 
 const STATUS: Record<StripeRechnung['status'], { label: string; cls: string }> = {
   bezahlt:        { label: 'Bezahlt',        cls: 'bg-hs-ok-bg text-hs-ok-fg' },
+  erstattet:      { label: 'Erstattet',      cls: 'bg-hs-bg text-hs-text-2 border border-hs-line' },
+  teilerstattet:  { label: 'Teilerstattet',  cls: 'bg-hs-warn-bg text-hs-warn-fg' },
   offen:          { label: 'Offen',          cls: 'bg-hs-blue-50 text-hs-blue-700' },
   ueberfaellig:   { label: 'Zahlung offen',  cls: 'bg-hs-warn-bg text-hs-warn-fg' },
   entwurf:        { label: 'Entwurf',        cls: 'bg-hs-bg text-hs-text-2 border border-hs-line' },
@@ -48,7 +50,6 @@ export default async function AbrechnungKarte({ firmaId }: { firmaId: string }) 
   const kundeId = (firma as R).stripe_customer_id as string | null
   const s112TenantId = (firma as R).s112_tenant_id as string | null
   // Ohne Stripe-Kunde und ohne software:112-Mandant gibt es nichts abzurechnen – Karte nicht zeigen
-  if (!kundeId && !s112TenantId) return null
 
   let paket: string | null = null
   let aboStatus: string | null = null
@@ -60,13 +61,25 @@ export default async function AbrechnungKarte({ firmaId }: { firmaId: string }) 
     } catch { /* Anzeige bleibt ohne Paket */ }
   }
 
-  let abrechnung: Awaited<ReturnType<typeof kundenAbrechnung>> = null
+  // Alle Stripe-Kunden der Firma: der an der Firma gespeicherte und weitere aus zugeordneten Bewegungen
+  const kundenIds = new Set<string>(kundeId ? [kundeId] : [])
+  const { data: bewegungen } = await (supabase.from('stripe_bewegungen') as R)
+    .select('stripe_customer_id').eq('tenant_id', membership.tenantId).eq('firma_id', firmaId).not('stripe_customer_id', 'is', null).limit(200)
+  for (const b of (bewegungen ?? []) as R[]) kundenIds.add(String(b.stripe_customer_id))
+  // Ohne Stripe-Kunde und ohne software:112-Mandant gibt es nichts abzurechnen – Karte nicht zeigen
+  if (kundenIds.size === 0 && !s112TenantId) return null
+
   let fehler: string | null = null
-  if (kundeId) {
-    try { abrechnung = await kundenAbrechnung(kundeId) } catch (e) { fehler = e instanceof Error ? e.message : String(e) }
+  const abrechnungen: NonNullable<Awaited<ReturnType<typeof kundenAbrechnung>>>[] = []
+  for (const id of [...kundenIds].slice(0, 5)) {
+    try { const a = await kundenAbrechnung(id); if (a) abrechnungen.push(a) } catch (e) { fehler = e instanceof Error ? e.message : String(e) }
   }
-  paket = paket ?? abrechnung?.paket ?? null
-  aboStatus = aboStatus ?? abrechnung?.aboStatus ?? null
+  const abrechnung = abrechnungen.length > 0 ? {
+    offenerBetrag: Math.round(abrechnungen.reduce((s, a) => s + a.offenerBetrag, 0) * 100) / 100,
+    rechnungen: abrechnungen.flatMap(a => a.rechnungen).sort((a, b) => b.datum.localeCompare(a.datum)),
+  } : null
+  paket = paket ?? abrechnungen.find(a => a.paket)?.paket ?? null
+  aboStatus = aboStatus ?? abrechnungen.find(a => a.aboStatus)?.aboStatus ?? null
   const rechnungen = (abrechnung?.rechnungen ?? []).slice(0, 6)
 
   return (
@@ -77,8 +90,8 @@ export default async function AbrechnungKarte({ firmaId }: { firmaId: string }) 
         software:112{paket ? ` ${paket}` : ''}{aboStatus ? ` · ${ABO[aboStatus] ?? aboStatus}` : ' · kein Abo'}
       </p>
       {fehler && <p className="text-[12px] text-hs-err-fg">Stripe nicht erreichbar.</p>}
-      {!kundeId && <p className="text-[12px] text-hs-tertiary">Noch kein Stripe-Kunde zugeordnet – das geschieht automatisch mit der ersten Zahlung.</p>}
-      {kundeId && !fehler && rechnungen.length === 0 && <p className="text-[12px] text-hs-tertiary">Noch keine Rechnungen.</p>}
+      {kundenIds.size === 0 && <p className="text-[12px] text-hs-tertiary">Noch kein Stripe-Kunde zugeordnet – das geschieht automatisch mit der ersten Zahlung.</p>}
+      {kundenIds.size > 0 && !fehler && rechnungen.length === 0 && <p className="text-[12px] text-hs-tertiary">Noch keine Rechnungen.</p>}
       {rechnungen.length > 0 && (
         <table className="w-full text-[12.5px]">
           <tbody>
@@ -91,7 +104,8 @@ export default async function AbrechnungKarte({ firmaId }: { firmaId: string }) 
                     : (r.nummer ?? 'Rechnung')}
                 </td>
                 <td className="py-1.5 pr-2 text-right whitespace-nowrap betrag">{fmtEuroMitZeichen(r.betrag)}</td>
-                <td className="py-1.5 text-right"><span className={`pill ${STATUS[r.status].cls}`}>{STATUS[r.status].label}</span></td>
+                <td className="py-1.5 text-right"><span className={`pill ${STATUS[r.status].cls}`}
+                  title={r.erstattet > 0 ? `${fmtEuroMitZeichen(r.erstattet)} erstattet` : undefined}>{STATUS[r.status].label}</span></td>
               </tr>
             ))}
           </tbody>

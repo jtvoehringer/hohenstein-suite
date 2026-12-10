@@ -118,17 +118,28 @@ export async function ordneStripeKundeZuAction(stripeKundeId: string, firmaId: s
   try {
     const { supabase, tenantId } = await ctx()
     if (!/^cus_[A-Za-z0-9]+$/.test(stripeKundeId)) return { ok: false, fehler: 'Ungültige Stripe-Kunden-ID.' }
-    const { data: aktualisiert, error } = await (supabase.from('firmen') as R)
-      .update({ stripe_customer_id: stripeKundeId }).eq('id', firmaId).eq('tenant_id', tenantId).select('id')
-    if (error) {
-      if ((error as R).code === '23505') return { ok: false, fehler: 'Dieser Stripe-Kunde ist bereits einer anderen Firma zugeordnet.' }
-      return { ok: false, fehler: (error as R).message }
+    const { data: firma, error: ladeFehler } = await (supabase.from('firmen') as R)
+      .select('id, name, account_manager, stripe_customer_id').eq('id', firmaId).eq('tenant_id', tenantId).maybeSingle()
+    if (ladeFehler) return { ok: false, fehler: (ladeFehler as R).message }
+    if (!firma) return { ok: false, fehler: 'Firma nicht gefunden.' }
+    // Hat die Firma schon einen anderen Stripe-Kunden, bleibt dieser stehen – der weitere Kunde wird über
+    // seine zugeordneten Bewegungen wiedererkannt (findeFirma), sonst ginge die erste Verknüpfung verloren
+    if (!(firma as R).stripe_customer_id) {
+      const { data: aktualisiert, error } = await (supabase.from('firmen') as R)
+        .update({ stripe_customer_id: stripeKundeId }).eq('id', firmaId).eq('tenant_id', tenantId).select('id')
+      if (error) {
+        if ((error as R).code === '23505') return { ok: false, fehler: 'Dieser Stripe-Kunde ist bereits einer anderen Firma zugeordnet.' }
+        return { ok: false, fehler: (error as R).message }
+      }
+      if (!aktualisiert || (aktualisiert as R[]).length === 0) return { ok: false, fehler: 'Zuordnung wurde nicht gespeichert (keine Berechtigung oder Firma nicht mehr vorhanden).' }
     }
-    if (!aktualisiert || (aktualisiert as R[]).length === 0) return { ok: false, fehler: 'Zuordnung wurde nicht gespeichert (keine Berechtigung oder Firma nicht mehr vorhanden).' }
     let nachgezogen = 0
     if (stripeKonfiguriert() && tenantId === stripeTenantId()) {
       const admin = createSupabaseAdminClient()
-      nachgezogen = await ordneOffeneZu(await ladeStripeKontext(admin, stripeApi(), tenantId))
+      nachgezogen = await ordneOffeneZu(await ladeStripeKontext(admin, stripeApi(), tenantId), {
+        kundeId: stripeKundeId,
+        firma: { id: (firma as R).id, name: (firma as R).name, accountManager: (firma as R).account_manager ?? null },
+      })
     }
     neuSetzen()
     revalidatePath('/buchhaltung')
