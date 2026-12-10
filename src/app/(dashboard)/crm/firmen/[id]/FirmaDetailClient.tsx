@@ -17,7 +17,7 @@ import AktivitaetForm from '@/components/crm/AktivitaetForm'
 import AktivitaetKarte from '@/components/crm/AktivitaetKarte'
 import PipelineForm from '@/components/crm/PipelineForm'
 import PipelineListe from '@/components/crm/PipelineListe'
-import { SegmentPill, LeadPill, FlagPill, ProduktPills } from '@/components/crm/Pills'
+import { SegmentPill, FirmaStatusPills, ProduktPills } from '@/components/crm/Pills'
 import DateienKarte, { type KarteDatei } from '@/components/crm/DateienKarte'
 import { fmtTelefon, telHref, mapsHref, LAENDER, type AktivitaetMitDokumenten, type PipelineKurz } from '@/components/crm/crmUtils'
 
@@ -130,9 +130,7 @@ export default function FirmaDetailClient({
           </p>
           <div className="flex items-center gap-2 mt-2 flex-wrap">
             <SegmentPill segment={firma.segment} />
-            <LeadPill isLead={firma.is_lead} />
-            {firma.ist_kunde && !firma.is_lead && <FlagPill label="Kunde" tone="ok" />}
-            {firma.ist_lieferant && <FlagPill label="Lieferant" tone="neutral" />}
+            <FirmaStatusPills isLead={firma.is_lead} istKunde={firma.ist_kunde} istLieferant={firma.ist_lieferant} segment={firma.segment} />
             <ProduktPills produktkunde={firma.produktkunde} produkte={firma.produkte} />
           </div>
         </div>
