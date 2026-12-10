@@ -9,7 +9,7 @@ import type { FirmaRow } from '@/lib/crm/types'
 import ClickableTableRow from '@/components/ui/ClickableTableRow'
 import Modal from '@/components/crm/Modal'
 import FirmaForm from '@/components/crm/FirmaForm'
-import { SegmentPill, LeadPill, FlagPill, ProduktPills } from '@/components/crm/Pills'
+import { SegmentPill, FirmaStatusPills, ProduktPills } from '@/components/crm/Pills'
 import { fmtTelefon } from '@/components/crm/crmUtils'
 import SammelChanceForm from '@/components/crm/SammelChanceForm'
 import { deleteFirmen } from '../actions'
@@ -326,8 +326,7 @@ export default function FirmenClient({
                     </td>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-1 flex-wrap">
-                        <LeadPill isLead={f.is_lead} />
-                        {f.ist_lieferant && <FlagPill label="Lieferant" tone="neutral" />}
+                        <FirmaStatusPills isLead={f.is_lead} istKunde={f.ist_kunde} istLieferant={f.ist_lieferant} />
                         <ProduktPills produktkunde={f.produktkunde} produkte={f.produkte} kompakt />
                       </div>
                     </td>

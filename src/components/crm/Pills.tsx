@@ -16,6 +16,21 @@ export function LeadPill({ isLead }: { isLead: boolean }) {
     : <span className="pill bg-hs-blue-50 text-hs-blue-700">Kunde</span>
 }
 
+/**
+ * Status einer Firma: „Lead“, sonst „Kunde“ nur wenn sie als Kunde geführt wird, dazu „Lieferant“.
+ * Steht das Segment „Lieferant“ schon daneben (segment übergeben), entfällt das zweite „Lieferant“.
+ */
+export function FirmaStatusPills({ isLead, istKunde, istLieferant, segment }: { isLead: boolean; istKunde: boolean; istLieferant: boolean; segment?: string | null }) {
+  return (
+    <>
+      {isLead
+        ? <span className="pill bg-hs-warn-bg text-hs-warn-fg">Lead</span>
+        : istKunde && <span className="pill bg-hs-blue-50 text-hs-blue-700">Kunde</span>}
+      {istLieferant && segment !== 'lieferant' && <FlagPill label="Lieferant" tone="neutral" />}
+    </>
+  )
+}
+
 export function FlagPill({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'ok' | 'warn' | 'blue' }) {
   const cls = tone === 'ok' ? 'bg-hs-ok-bg text-hs-ok-fg'
     : tone === 'warn' ? 'bg-hs-warn-bg text-hs-warn-fg'
