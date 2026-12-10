@@ -1,6 +1,4 @@
 -- E&A: Eingangsleistungen mit Reverse Charge (Übergang der Steuerschuld, § 19 Abs. 1 UStG) in der UVA
--- ENTWURF – wird per Supabase-MCP `apply_migration` (Name `ea_reverse_charge`) eingespielt und danach
--- unter supabase/migrations/<version>_ea_reverse_charge.sql abgelegt.
 --
 -- Eine Ausgabe mit 0 % USt kann als Reverse-Charge-Leistung gekennzeichnet werden (z. B. Stripe-Gebühren
 -- von Stripe Payments Europe Ltd., Irland). Die UVA weist dafür die geschuldete Steuer (Kz 057) und die
