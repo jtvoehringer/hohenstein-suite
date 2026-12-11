@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { PenSquare, RefreshCw, Settings, ChevronLeft, ChevronRight, Paperclip, Inbox, Send, FileText, Trash2, AlertOctagon, Archive, Folder, Loader2, Mail, X, CornerUpLeft, Users, User } from 'lucide-react'
+import { PenSquare, RefreshCw, Settings, ChevronLeft, ChevronRight, Paperclip, Trash2, FolderInput, Loader2, Mail, MailOpen, X, CornerUpLeft, Users, User } from 'lucide-react'
 import type { OrdnerInfo, NachrichtKurz, NachrichtDetail, ListeAntwort } from '@/lib/email/types'
 import NachrichtAnsicht from './NachrichtAnsicht'
+import OrdnerLeiste, { OrdnerIcon } from './OrdnerLeiste'
 import Composer, { type ComposerModus } from './Composer'
 import { fmtListenDatum } from './utils'
 
@@ -22,19 +23,6 @@ export function MailboxWechselButton({ ziel, label }: { ziel: 'privat' | 'gemein
       {ziel === 'gemeinsam' ? <Users size={16} strokeWidth={1.75} /> : <User size={16} strokeWidth={1.75} />} {label}
     </button>
   )
-}
-
-function OrdnerIcon({ su }: { su: string | null }) {
-  const p = { size: 15, strokeWidth: 1.75 }
-  switch (su) {
-    case '\\Inbox':   return <Inbox {...p} />
-    case '\\Sent':    return <Send {...p} />
-    case '\\Drafts':  return <FileText {...p} />
-    case '\\Trash':   return <Trash2 {...p} />
-    case '\\Junk':    return <AlertOctagon {...p} />
-    case '\\Archive': return <Archive {...p} />
-    default:          return <Folder {...p} />
-  }
 }
 
 export default function NachrichtenClient({
@@ -60,9 +48,15 @@ export default function NachrichtenClient({
   const [selected, setSelected] = useState<NachrichtDetail | null>(null)
   const [detailLaden, setDetailLaden] = useState<number | null>(null)
   const [compose, setCompose]   = useState<{ modus: ComposerModus; original: NachrichtDetail | null } | null>(null)
-  const [ordnerOffen, setOrdnerOffen] = useState(false)
   /** ungelesene Nachrichten im Posteingang der jeweils anderen Mailbox (null = unbekannt) */
   const [andereUngelesen, setAndereUngelesen] = useState<number | null>(null)
+  // Mehrfachauswahl (UIDs im aktuellen Ordner); anker = zuletzt angeklickte Zeile für Umschalt-Klick
+  const [auswahl, setAuswahl]   = useState<Set<number>>(new Set())
+  const anker = useRef<number | null>(null)
+  const [stapelZiel, setStapelZiel] = useState('')
+  const [stapelVerschieben, setStapelVerschieben] = useState(false)
+  const [stapelLoeschen, setStapelLoeschen] = useState(false)
+  const [stapelBusy, setStapelBusy] = useState(false)
   const gen = useRef(0)
 
   const ladeAndereUngelesen = useCallback(async () => {
@@ -94,6 +88,9 @@ export default function NachrichtenClient({
       if (g !== gen.current) return
       if (!res.ok || d.fehler) { setFehler(d.fehler ?? 'Nachrichten konnten nicht geladen werden.'); if (d.keinKonto) setKeinKonto(true); return }
       setListe(d as ListeAntwort)
+      // Auswahl auf noch vorhandene Nachrichten beschränken
+      const da = new Set((d as ListeAntwort).messages.map(m => m.uid))
+      setAuswahl(prev => new Set([...prev].filter(u => da.has(u))))
     } catch (e) { if (g === gen.current) setFehler(String(e)) }
     finally { if (g === gen.current) setLaden(false) }
   }, [])
@@ -104,8 +101,14 @@ export default function NachrichtenClient({
 
   function aktualisieren() { ladeFolders(); ladeListe(folder, page); ladeAndereUngelesen() }
 
+  function auswahlZuruecksetzen() {
+    setAuswahl(new Set()); anker.current = null
+    setStapelVerschieben(false); setStapelLoeschen(false); setStapelZiel('')
+  }
+
   function ordnerWaehlen(path: string) {
-    setFolder(path); setPage(0); setSelected(null); setCompose(null); setOrdnerOffen(false)
+    if (path !== folder) { setListe(null); auswahlZuruecksetzen() }
+    setFolder(path); setPage(0); setSelected(null); setCompose(null)
   }
 
   async function oeffnen(m: NachrichtKurz) {
@@ -116,25 +119,124 @@ export default function NachrichtenClient({
       const d = await res.json()
       if (!res.ok || d.fehler) { setFehler(d.fehler ?? 'Nachricht konnte nicht geladen werden.'); return }
       setSelected(d as NachrichtDetail)
-      if (!m.gelesen) gelesenSetzen(m.uid, true)
+      if (!m.gelesen) gelesenLokal([m.uid], true)
     } catch (e) { setFehler(String(e)) }
     finally { setDetailLaden(null) }
   }
 
-  function gelesenSetzen(uid: number, gelesen: boolean) {
-    setListe(prev => prev ? { ...prev, messages: prev.messages.map(x => x.uid === uid ? { ...x, gelesen } : x) } : prev)
-    setFolders(prev => prev.map(f => f.path === folder ? { ...f, unread: Math.max(0, f.unread + (gelesen ? -1 : 1)) } : f))
-    setSelected(prev => prev && prev.uid === uid ? { ...prev, gelesen } : prev)
+  /** Gelesen-Status lokal nachziehen (Liste, Ordnerzähler, geöffnete Nachricht) */
+  function gelesenLokal(uids: number[], gelesen: boolean) {
+    const set = new Set(uids)
+    let delta = 0
+    for (const m of liste?.messages ?? []) if (set.has(m.uid) && m.gelesen !== gelesen) delta += gelesen ? -1 : 1
+    setListe(prev => prev ? { ...prev, messages: prev.messages.map(x => set.has(x.uid) ? { ...x, gelesen } : x) } : prev)
+    if (delta) setFolders(prev => prev.map(f => f.path === folder ? { ...f, unread: Math.max(0, f.unread + delta) } : f))
+    setSelected(prev => prev && set.has(prev.uid) ? { ...prev, gelesen } : prev)
   }
 
-  function entfernen(uid: number) {
-    setListe(prev => prev ? { ...prev, total: Math.max(0, prev.total - 1), messages: prev.messages.filter(x => x.uid !== uid) } : prev)
-    setSelected(null)
+  /**
+   * Nachrichten aus der Liste nehmen (nach Löschen/Verschieben). Ist die
+   * geöffnete Nachricht dabei, wird wie in software:112 direkt die nächste
+   * (bzw. bei der letzten die vorige) geöffnet.
+   */
+  function entfernen(uids: number[]) {
+    const set = new Set(uids)
+    const msgs = liste?.messages ?? []
+    let naechste: NachrichtKurz | null = null
+    if (selected && set.has(selected.uid)) {
+      const idx = msgs.findIndex(m => m.uid === selected.uid)
+      const rest = msgs.filter(m => !set.has(m.uid))
+      const nachIdx = msgs.slice(idx + 1).find(m => !set.has(m.uid))
+      const vorIdx = [...msgs.slice(0, Math.max(0, idx))].reverse().find(m => !set.has(m.uid))
+      naechste = idx >= 0 ? (nachIdx ?? vorIdx ?? null) : (rest[0] ?? null)
+      setSelected(null)
+    }
+    setListe(prev => prev ? { ...prev, total: Math.max(0, prev.total - uids.length), messages: prev.messages.filter(x => !set.has(x.uid)) } : prev)
+    setAuswahl(prev => new Set([...prev].filter(u => !set.has(u))))
     ladeFolders()
+    if (naechste) void oeffnen(naechste)
+  }
+
+  async function post(url: string, body: object) {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const data = await res.json().catch(() => ({}))
+    return { res, data }
+  }
+
+  const ordnerName = (path: string) => folders.find(f => f.path === path)?.name ?? path
+  const istPapierkorb = folders.find(f => f.path === folder)?.specialUse === '\\Trash'
+
+  async function verschiebeUids(uids: number[], ziel: string, von = folder) {
+    if (!uids.length || !ziel || ziel === von) return
+    setStapelBusy(true)
+    try {
+      const { res, data } = await post('/api/nachrichten/move', { folder: von, uids, ziel })
+      if (!res.ok) { setFehler(data.fehler ?? 'Verschieben fehlgeschlagen'); return }
+      if (von === folder) entfernen(uids)
+      else ladeFolders()
+      setStapelVerschieben(false); setStapelZiel('')
+      setHinweis(`${uids.length === 1 ? 'Nachricht' : `${uids.length} Nachrichten`} nach „${ordnerName(ziel)}" verschoben.`)
+    } catch (e) { setFehler(String(e)) }
+    finally { setStapelBusy(false) }
+  }
+
+  async function loescheUids(uids: number[]) {
+    if (!uids.length) return
+    setStapelBusy(true); setStapelLoeschen(false)
+    try {
+      const { res, data } = await post('/api/nachrichten/delete', { folder, uids })
+      if (!res.ok) { setFehler(data.fehler ?? 'Löschen fehlgeschlagen'); return }
+      entfernen(uids)
+      const wort = uids.length === 1 ? 'Nachricht' : `${uids.length} Nachrichten`
+      setHinweis(data.art === 'endgueltig' ? `${wort} endgültig gelöscht.` : `${wort} in den Papierkorb verschoben.`)
+    } catch (e) { setFehler(String(e)) }
+    finally { setStapelBusy(false) }
+  }
+
+  async function markiereUids(uids: number[], gelesen: boolean) {
+    if (!uids.length) return
+    setStapelBusy(true)
+    try {
+      const { res, data } = await post('/api/nachrichten/flag', { folder, uids, seen: gelesen })
+      if (!res.ok) { setFehler(data.fehler ?? 'Markieren fehlgeschlagen'); return }
+      gelesenLokal(uids, gelesen)
+    } catch (e) { setFehler(String(e)) }
+    finally { setStapelBusy(false) }
+  }
+
+  function zeileAnklicken(e: React.MouseEvent, m: NachrichtKurz) {
+    const msgs = liste?.messages ?? []
+    if (e.shiftKey && anker.current != null) {
+      const a = msgs.findIndex(x => x.uid === anker.current)
+      const b = msgs.findIndex(x => x.uid === m.uid)
+      if (a >= 0 && b >= 0) {
+        const [von, bis] = a < b ? [a, b] : [b, a]
+        setAuswahl(prev => { const n = new Set(prev); for (const x of msgs.slice(von, bis + 1)) n.add(x.uid); return n })
+        return
+      }
+    }
+    if (e.ctrlKey || e.metaKey) { umschalten(m.uid); return }
+    anker.current = m.uid
+    void oeffnen(m)
+  }
+
+  function umschalten(uid: number) {
+    anker.current = uid
+    setAuswahl(prev => { const n = new Set(prev); if (n.has(uid)) n.delete(uid); else n.add(uid); return n })
+  }
+
+  function onDragStart(e: React.DragEvent, m: NachrichtKurz) {
+    const uids = auswahl.has(m.uid) ? [...auswahl] : [m.uid]
+    e.dataTransfer.setData('application/x-hs-mail', JSON.stringify({ folder, uids }))
+    e.dataTransfer.effectAllowed = 'move'
   }
 
   const aktuellerOrdner = folders.find(f => f.path === folder)
   const ungelesenGesamt = folders.find(f => f.specialUse === '\\Inbox')?.unread ?? 0
+  const msgs = liste?.messages ?? []
+  const alleGewaehlt = msgs.length > 0 && msgs.every(m => auswahl.has(m.uid))
+  const auswahlUids = msgs.filter(m => auswahl.has(m.uid)).map(m => m.uid)
+  const auswahlUngelesen = msgs.some(m => auswahl.has(m.uid) && !m.gelesen)
 
   return (
     <div className="flex flex-col h-[calc(100vh-200px)] min-h-[560px]">
@@ -180,60 +282,133 @@ export default function NachrichtenClient({
       )}
 
       <div className="card p-0 sm:p-0 flex-1 min-h-0 flex overflow-hidden">
-        {/* ── Linke Spalte: Ordner + Liste ── */}
-        <div className="w-[380px] shrink-0 border-r border-hs-line flex flex-col min-h-0 bg-white">
-          {/* Ordnerwahl */}
-          <div className="border-b border-hs-line">
-            <button onClick={() => setOrdnerOffen(v => !v)} className="w-full flex items-center gap-2 px-4 py-2.5 text-left hover:bg-hs-bg">
-              <span className="text-hs-blue-700"><OrdnerIcon su={aktuellerOrdner?.specialUse ?? null} /></span>
-              <span className="text-[13.5px] font-semibold text-hs-text flex-1 truncate">{aktuellerOrdner?.name ?? folder}</span>
-              {aktuellerOrdner && aktuellerOrdner.unread > 0 && <span className="pill bg-hs-blue-50 text-hs-blue-700">{aktuellerOrdner.unread}</span>}
-              <ChevronRight size={15} strokeWidth={1.75} className={`text-hs-tertiary transition-transform ${ordnerOffen ? 'rotate-90' : ''}`} />
-            </button>
-            {ordnerOffen && (
-              <div className="max-h-64 overflow-y-auto border-t border-hs-line bg-hs-bg py-1">
-                {folders.length === 0 && <p className="px-4 py-2 text-[12.5px] text-hs-text-2">Ordner werden geladen …</p>}
-                {folders.map(f => (
-                  <button key={f.path} onClick={() => ordnerWaehlen(f.path)}
-                    className={`w-full flex items-center gap-2 py-1.5 pr-4 text-left text-[13px] hover:bg-white ${f.path === folder ? 'text-hs-blue-700 font-semibold' : 'text-hs-text-1'}`}
-                    style={{ paddingLeft: `${16 + f.ebene * 14}px` }}>
-                    <OrdnerIcon su={f.specialUse} />
-                    <span className="flex-1 truncate">{f.name}</span>
-                    {f.unread > 0 && <span className="font-mono text-[11px] text-hs-blue-700">{f.unread}</span>}
-                  </button>
-                ))}
-              </div>
-            )}
+        {/* ── Ordnerleiste (wie software:112: Baum mit Unterordnern, Zähler, Ordner verwalten) ── */}
+        <OrdnerLeiste folders={folders} aktiv={folder} darfVerwalten={darfSchreiben}
+          onWaehlen={ordnerWaehlen}
+          onGeaendert={(meldung, neuerPfad) => {
+            setHinweis(meldung)
+            if (neuerPfad !== undefined) {
+              if (neuerPfad === null) ordnerWaehlen('INBOX')
+              else ordnerWaehlen(neuerPfad)
+            }
+            ladeFolders()
+          }}
+          onDrop={(von, uids, ziel) => verschiebeUids(uids, ziel, von)}
+          onFehler={setFehler} />
+
+        {/* ── Mittlere Spalte: Liste ── */}
+        <div className="w-[360px] shrink-0 border-r border-hs-line flex flex-col min-h-0 bg-white">
+          {/* Ordnerwahl für schmale Bildschirme (Leiste ist dort ausgeblendet) */}
+          <div className="md:hidden border-b border-hs-line px-3 py-2">
+            <select value={folder} onChange={e => ordnerWaehlen(e.target.value)} className="input py-1.5 text-[13px] w-full">
+              {folders.map(f => <option key={f.path} value={f.path}>{' '.repeat(f.ebene * 3)}{f.name}{f.unread ? ` (${f.unread})` : ''}</option>)}
+            </select>
           </div>
 
+          {/* Kopf: Ordnername bzw. Aktionen für die Auswahl */}
+          <div className="border-b border-hs-line px-3 py-2 flex items-center gap-2 min-h-[44px]">
+            <input type="checkbox" aria-label="Alle Nachrichten dieser Seite auswählen" checked={alleGewaehlt}
+              ref={el => { if (el) el.indeterminate = auswahlUids.length > 0 && !alleGewaehlt }}
+              onChange={() => alleGewaehlt ? auswahlZuruecksetzen() : setAuswahl(new Set(msgs.map(m => m.uid)))}
+              disabled={msgs.length === 0} className="h-4 w-4 accent-hs-teal cursor-pointer" />
+            {auswahlUids.length === 0 ? (
+              <span className="flex-1 min-w-0 inline-flex items-center gap-2">
+                <span className="text-hs-blue-700"><OrdnerIcon su={aktuellerOrdner?.specialUse ?? null} /></span>
+                <span className="text-[13.5px] font-semibold text-hs-text truncate">{aktuellerOrdner?.name ?? folder}</span>
+                {liste && <span className="text-[11.5px] text-hs-tertiary shrink-0">{liste.total}</span>}
+              </span>
+            ) : (
+              <span className="flex-1 min-w-0 flex items-center gap-1">
+                <span className="text-[12.5px] font-semibold text-hs-text mr-1 whitespace-nowrap">{auswahlUids.length} ausgewählt</span>
+                <button onClick={() => markiereUids(auswahlUids, auswahlUngelesen)} disabled={stapelBusy}
+                  className="btn-secondary py-1 px-2" title={auswahlUngelesen ? 'Als gelesen markieren' : 'Als ungelesen markieren'}>
+                  {auswahlUngelesen ? <MailOpen size={14} strokeWidth={1.75} /> : <Mail size={14} strokeWidth={1.75} />}
+                </button>
+                <button onClick={() => { setStapelVerschieben(v => !v); setStapelLoeschen(false) }} disabled={stapelBusy}
+                  className={`btn-secondary py-1 px-2 ${stapelVerschieben ? 'bg-hs-blue-50' : ''}`} title="In Ordner verschieben">
+                  <FolderInput size={14} strokeWidth={1.75} />
+                </button>
+                <button onClick={() => { setStapelLoeschen(v => !v); setStapelVerschieben(false) }} disabled={stapelBusy}
+                  className="btn-danger py-1 px-2" title={istPapierkorb ? 'Endgültig löschen' : 'Löschen'}>
+                  {stapelBusy ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} strokeWidth={1.75} />}
+                </button>
+                <span className="flex-1" />
+                <button onClick={auswahlZuruecksetzen} className="text-hs-tertiary hover:text-hs-text p-1" title="Auswahl aufheben"><X size={15} /></button>
+              </span>
+            )}
+          </div>
+          {auswahlUids.length > 0 && stapelVerschieben && (
+            <div className="border-b border-hs-line px-3 py-2 flex items-center gap-1.5 bg-hs-bg">
+              <select value={stapelZiel} onChange={e => setStapelZiel(e.target.value)} className="input py-1.5 text-[12.5px] flex-1">
+                <option value="">Zielordner …</option>
+                {folders.filter(f => f.path !== folder).map(f => <option key={f.path} value={f.path}>{' '.repeat(f.ebene * 3)}{f.name}</option>)}
+              </select>
+              <button onClick={() => verschiebeUids(auswahlUids, stapelZiel)} disabled={!stapelZiel || stapelBusy} className="btn-primary py-1.5 px-3">Verschieben</button>
+            </div>
+          )}
+          {auswahlUids.length > 0 && stapelLoeschen && (
+            <div className="border-b border-hs-line px-3 py-2 flex items-center gap-1.5 bg-hs-err-bg text-[12.5px]">
+              <span className="flex-1 text-hs-err-fg">
+                {auswahlUids.length === 1 ? 'Die Nachricht' : `${auswahlUids.length} Nachrichten`} {istPapierkorb ? 'endgültig löschen?' : 'in den Papierkorb verschieben?'}
+              </span>
+              <button onClick={() => loescheUids(auswahlUids)} className="btn-danger py-1 px-3">Löschen</button>
+              <button onClick={() => setStapelLoeschen(false)} className="btn-secondary py-1 px-3">Abbrechen</button>
+            </div>
+          )}
+
           {fehler && !keinKonto && (
-            <div className="px-4 py-2 text-[12px] text-hs-err-fg bg-hs-err-bg flex items-start gap-2">
+            <div className="px-4 py-2 text-[12px] text-hs-err-fg bg-hs-err-bg flex items-start gap-2" role="alert">
               <span className="flex-1">{fehler}</span>
-              <button onClick={() => setFehler(null)}><X size={14} /></button>
+              <button onClick={() => setFehler(null)} aria-label="Meldung schließen"><X size={14} /></button>
             </div>
           )}
 
           {/* Liste */}
           <div className="flex-1 overflow-y-auto divide-y divide-hs-line">
             {laden && !liste && <p className="px-4 py-8 text-center text-[13px] text-hs-text-2 inline-flex w-full justify-center gap-2"><Loader2 size={16} className="animate-spin" /> Nachrichten werden geladen …</p>}
-            {liste?.messages.map(m => {
+            {msgs.map(m => {
               const aktiv = selected?.uid === m.uid || detailLaden === m.uid
+              const gewaehlt = auswahl.has(m.uid)
               const istGesendet = aktuellerOrdner?.specialUse === '\\Sent'
               return (
-                <button key={m.uid} onClick={() => oeffnen(m)}
-                  className={`w-full text-left px-4 py-2.5 transition-colors hover:bg-hs-bg ${aktiv ? 'bg-hs-blue-50 border-l-2 border-hs-teal' : 'border-l-2 border-transparent'}`}>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className={`text-[13px] truncate ${m.gelesen ? 'text-hs-text-1' : 'font-bold text-hs-text'}`}>
-                      {istGesendet ? (m.an || '–') : (m.vonName || m.von || '–')}
-                    </p>
-                    <span className="font-mono text-[11px] text-hs-tertiary shrink-0">{fmtListenDatum(m.datum)}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {m.beantwortet && <CornerUpLeft size={12} strokeWidth={2} className="text-hs-tertiary shrink-0" />}
-                    <p className={`text-[12.5px] truncate flex-1 ${m.gelesen ? 'text-hs-text-2' : 'font-semibold text-hs-text'}`}>{m.betreff}</p>
-                    {m.hatAnhang && <Paperclip size={12} strokeWidth={2} className="text-hs-tertiary shrink-0" />}
-                  </div>
-                </button>
+                <div key={m.uid} role="button" tabIndex={0} draggable
+                  onDragStart={e => onDragStart(e, m)}
+                  onClick={e => zeileAnklicken(e, m)}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void oeffnen(m) } else if (e.key === ' ') { e.preventDefault(); umschalten(m.uid) } else if (e.key === 'Delete') { e.preventDefault(); void loescheUids(gewaehlt ? auswahlUids : [m.uid]) } }}
+                  className={`group relative w-full text-left pl-2 pr-4 py-2.5 transition-colors cursor-pointer flex gap-2 ${gewaehlt ? 'bg-hs-blue-50/70' : aktiv ? 'bg-hs-blue-50' : 'hover:bg-hs-bg'} ${aktiv ? 'border-l-2 border-hs-teal' : 'border-l-2 border-transparent'}`}>
+                  <span className="pt-0.5" onClick={e => e.stopPropagation()}>
+                    <input type="checkbox" checked={gewaehlt} onChange={() => umschalten(m.uid)}
+                      onClick={e => { if (e.shiftKey && anker.current != null) { e.preventDefault(); zeileAnklicken(e as unknown as React.MouseEvent, m) } }}
+                      aria-label={`Nachricht „${m.betreff}" auswählen`}
+                      className={`h-4 w-4 accent-hs-teal cursor-pointer ${gewaehlt || auswahl.size > 0 ? '' : 'opacity-40 group-hover:opacity-100'}`} />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className={`text-[13px] truncate ${m.gelesen ? 'text-hs-text-1' : 'font-bold text-hs-text'}`}>
+                        {istGesendet ? (m.an || '–') : (m.vonName || m.von || '–')}
+                      </span>
+                      <span className="font-mono text-[11px] text-hs-tertiary shrink-0 group-hover:invisible">{fmtListenDatum(m.datum)}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      {m.beantwortet && <CornerUpLeft size={12} strokeWidth={2} className="text-hs-tertiary shrink-0" />}
+                      <span className={`text-[12.5px] truncate flex-1 ${m.gelesen ? 'text-hs-text-2' : 'font-semibold text-hs-text'}`}>{m.betreff}</span>
+                      {m.hatAnhang && <Paperclip size={12} strokeWidth={2} className="text-hs-tertiary shrink-0" />}
+                    </span>
+                  </span>
+                  {/* Schnellaktionen bei Hover: gelesen umschalten, löschen (springt zur nächsten Nachricht) */}
+                  <span className="absolute right-2 top-1.5 hidden group-hover:inline-flex items-center gap-1">
+                    <button type="button" onClick={e => { e.stopPropagation(); void markiereUids([m.uid], !m.gelesen) }}
+                      title={m.gelesen ? 'Als ungelesen markieren' : 'Als gelesen markieren'}
+                      className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-white border border-hs-line text-hs-tertiary hover:text-hs-blue-700">
+                      {m.gelesen ? <Mail size={13} strokeWidth={1.75} /> : <MailOpen size={13} strokeWidth={1.75} />}
+                    </button>
+                    <button type="button" onClick={e => { e.stopPropagation(); void loescheUids([m.uid]) }}
+                      title={istPapierkorb ? 'Endgültig löschen' : 'In den Papierkorb verschieben'}
+                      className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-white border border-hs-line text-hs-tertiary hover:text-hs-err-fg">
+                      <Trash2 size={13} strokeWidth={1.75} />
+                    </button>
+                  </span>
+                </div>
               )
             })}
             {!laden && liste && liste.messages.length === 0 && !fehler && (
@@ -243,19 +418,19 @@ export default function NachrichtenClient({
 
           {/* Paging */}
           <div className="border-t border-hs-line px-3 py-2 flex items-center justify-between text-[12px] text-hs-text-2">
-            <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0 || laden} className="btn-secondary py-1 px-2 disabled:opacity-40" title="Neuere"><ChevronLeft size={14} /></button>
+            <button onClick={() => { auswahlZuruecksetzen(); setPage(p => Math.max(0, p - 1)) }} disabled={page === 0 || laden} className="btn-secondary py-1 px-2 disabled:opacity-40" title="Neuere"><ChevronLeft size={14} /></button>
             <span className="font-mono text-[11px]">
               {liste ? `${liste.total === 0 ? 0 : page * PAGE_SIZE + 1}–${Math.min(liste.total, (page + 1) * PAGE_SIZE)} von ${liste.total}` : '–'}
             </span>
-            <button onClick={() => setPage(p => p + 1)} disabled={!liste || page + 1 >= liste.seiten || laden} className="btn-secondary py-1 px-2 disabled:opacity-40" title="Ältere"><ChevronRight size={14} /></button>
+            <button onClick={() => { auswahlZuruecksetzen(); setPage(p => p + 1) }} disabled={!liste || page + 1 >= liste.seiten || laden} className="btn-secondary py-1 px-2 disabled:opacity-40" title="Ältere"><ChevronRight size={14} /></button>
           </div>
         </div>
 
         {/* ── Rechte Spalte: Inhalt ── */}
         <div className="flex-1 min-w-0 flex flex-col bg-white">
           {hinweis && (
-            <div className="px-5 py-2 text-[12.5px] bg-hs-ok-bg text-hs-ok-fg flex items-center justify-between">
-              <span>{hinweis}</span><button onClick={() => setHinweis(null)}><X size={14} /></button>
+            <div className="px-5 py-2 text-[12.5px] bg-hs-ok-bg text-hs-ok-fg flex items-center justify-between" role="status">
+              <span>{hinweis}</span><button onClick={() => setHinweis(null)} aria-label="Hinweis schließen"><X size={14} /></button>
             </div>
           )}
           {compose ? (
@@ -274,15 +449,21 @@ export default function NachrichtenClient({
           ) : selected ? (
             <NachrichtAnsicht d={selected} folders={folders} darfSchreiben={darfSchreiben}
               onAntworten={modus => { if (!smtpBereit) { setFehler('SMTP-Zugang fehlt – bitte im E-Mail-Konto ergänzen.'); return } setCompose({ modus, original: selected }) }}
-              onGeloescht={uid => { entfernen(uid); setHinweis('Nachricht gelöscht.') }}
-              onVerschoben={(uid, ziel) => { entfernen(uid); setHinweis(`Nachricht nach „${folders.find(f => f.path === ziel)?.name ?? ziel}" verschoben.`) }}
-              onGelesenGeaendert={gelesenSetzen}
+              onGeloescht={uid => { entfernen([uid]); setHinweis(istPapierkorb ? 'Nachricht endgültig gelöscht.' : 'Nachricht in den Papierkorb verschoben.') }}
+              onVerschoben={(uid, ziel) => { entfernen([uid]); setHinweis(`Nachricht nach „${ordnerName(ziel)}" verschoben.`) }}
+              onGelesenGeaendert={(uid, g) => gelesenLokal([uid], g)}
               onCrmAbgelegt={(uid, id) => setSelected(prev => prev && prev.uid === uid ? { ...prev, crmAktivitaetId: id } : prev)}
               onFehler={setFehler} />
+          ) : auswahlUids.length > 1 ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-hs-text-2 gap-2">
+              <Mail size={28} strokeWidth={1.5} className="text-hs-tertiary" />
+              <p className="text-[13px]">{auswahlUids.length} Nachrichten ausgewählt – Aktionen oben in der Liste.</p>
+            </div>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-hs-text-2 gap-2">
               <Mail size={28} strokeWidth={1.5} className="text-hs-tertiary" />
               <p className="text-[13px]">Nachricht auswählen oder eine neue verfassen.</p>
+              <p className="text-[11.5px] text-hs-tertiary">Tipp: Mit den Kästchen, Strg-Klick oder Umschalt-Klick mehrere Nachrichten markieren und in einen Ordner ziehen.</p>
             </div>
           )}
         </div>

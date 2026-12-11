@@ -12,6 +12,14 @@ export type OrdnerInfo = {
   total: number
   /** Verschachtelungstiefe (für Einrückung) */
   ebene: number
+  /** Elternordner in der Anzeige (null = oberste Ebene; der Namensraum „INBOX.“ zählt nicht als Eltern) */
+  eltern: string | null
+  /** Trennzeichen des Servers (meist „.“ oder „/“) */
+  trenner: string
+  /** eigener Ordner – darf umbenannt und gelöscht werden (kein Posteingang/Standardordner) */
+  eigen: boolean
+  /** hat Unterordner */
+  hatUnterordner: boolean
 }
 
 export type NachrichtKurz = {
