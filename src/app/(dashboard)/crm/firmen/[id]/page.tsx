@@ -9,6 +9,7 @@ import { ladeMandantMitglieder } from '@/lib/aufgaben/mitglieder'
 import { Suspense } from 'react'
 import SupportTicketsKarte, { SupportTicketsKarteLaden } from '@/components/support/SupportTicketsKarte'
 import AbrechnungKarte from '@/components/stripe/AbrechnungKarte'
+import BuchhaltungKarte, { BuchhaltungKarteLaden } from '@/components/crm/BuchhaltungKarte'
 import FirmaDetailClient, { type Ansprechpartner } from './FirmaDetailClient'
 
 export const dynamic = 'force-dynamic'
@@ -154,6 +155,11 @@ export default async function FirmaDetailPage({ params }: { params: Promise<{ id
       writeOk={writeOk}
       trialZugang={trialZugang}
       dateien={dateien}
+      buchhaltungKarte={
+        <Suspense fallback={firma.ist_kunde || firma.ist_lieferant ? <BuchhaltungKarteLaden /> : null}>
+          <BuchhaltungKarte firmaId={firma.id} zeigeLeer={firma.ist_kunde || firma.ist_lieferant} />
+        </Suspense>
+      }
       supportKarte={
         <>
           {/* Karte „Abrechnung“ (Stripe, KAN-448) – erscheint nur bei software:112-Kunden */}

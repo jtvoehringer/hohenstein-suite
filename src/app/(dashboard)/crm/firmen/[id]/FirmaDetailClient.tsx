@@ -38,8 +38,10 @@ export type Ansprechpartner = {
 }
 
 export default function FirmaDetailClient({
-  firma, ansprechpartner, aktivitaeten, pipeline, mitglieder, writeOk, trialZugang, dateien, supportKarte,
+  firma, ansprechpartner, aktivitaeten, pipeline, mitglieder, writeOk, trialZugang, dateien, supportKarte, buchhaltungKarte,
 }: {
+  /** Karte „Buchhaltung“ (E&A-Buchungen, Rechnungen, Eingangsrechnungen der Firma; Server-Komponente) */
+  buchhaltungKarte?: React.ReactNode
   /** Karte „Support-Tickets“ (Server-Komponente aus Jira, per Suspense gestreamt) */
   supportKarte?: React.ReactNode
   firma: FirmaRow
@@ -209,6 +211,9 @@ export default function FirmaDetailClient({
             )}
           </div>
 
+          {/* Buchhaltung: E&A-Buchungen, Rechnungen, Eingangsrechnungen der Firma */}
+          {buchhaltungKarte}
+
           {/* Aktivitäten */}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -250,6 +255,7 @@ export default function FirmaDetailClient({
               </div>
             )}
           </div>
+
         </div>
 
         {/* Seitenleiste */}
